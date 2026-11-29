@@ -49,6 +49,14 @@ extern "C" {
 #define SYSTEM_UI_JOBS_MAX_ITEMS 8
 #define SYSTEM_UI_EVENT_QUEUE_LEN 12
 
+#define SYSTEM_UI_PANEL_RADIUS_PX 14
+#define SYSTEM_UI_PANEL_ROW_RADIUS_PX 10
+#define SYSTEM_UI_PANEL_BUTTON_RADIUS_PX 8
+#define SYSTEM_UI_TEXT_TASKS "Задачи"
+#define SYSTEM_UI_TEXT_STOP "Стоп"
+#define SYSTEM_UI_TEXT_STOP_ALL "Стоп все"
+#define SYSTEM_UI_TEXT_NO_TASKS "Нет задач"
+
 #define SYSTEM_UI_JOB_TITLE_LEN SYSTEM_UI_TASK_TITLE_LEN
 #define SYSTEM_UI_JOB_STATUS_LEN SYSTEM_UI_TASK_STATUS_LEN
 #define SYSTEM_UI_JOB_DETAIL_LEN SYSTEM_UI_TASK_DETAIL_LEN
@@ -166,6 +174,9 @@ typedef enum {
     SYSTEM_UI_WORK_EVENT_AGENT_STATE,
     SYSTEM_UI_WORK_EVENT_SERVICE_STATUS,
     SYSTEM_UI_WORK_EVENT_NAV,
+    SYSTEM_UI_WORK_EVENT_CAPTION,
+    SYSTEM_UI_WORK_EVENT_RADIO,
+    SYSTEM_UI_WORK_EVENT_VOLUME,
 } system_ui_work_event_type_t;
 
 typedef enum {
@@ -199,6 +210,15 @@ typedef struct {
             bool ok;
         } service_status;
         system_ui_nav_t nav;
+        struct {
+            system_ui_caption_who_t who;
+            char text[SYSTEM_UI_CAPTION_TEXT_LEN];
+        } caption;
+        struct {
+            bool playing;
+            char station[SYSTEM_UI_RADIO_NAME_LEN];
+        } radio;
+        int volume_percent;
     };
     char launcher_id[SYSTEM_UI_LAUNCHER_ID_LEN];
     char launcher_title[SYSTEM_UI_LAUNCHER_TITLE_LEN];
@@ -216,10 +236,14 @@ typedef struct {
     char job_id[SYSTEM_UI_JOB_ID_LEN];
 } system_ui_jobs_row_t;
 
+#define SYSTEM_UI_EQ_BARS 3
+
 typedef struct {
     lv_obj_t *obj;
     lv_obj_t *dot;
     lv_obj_t *label;
+    lv_obj_t *icon_box;               /* equalizer or Wi-Fi bars container */
+    lv_obj_t *bars[SYSTEM_UI_EQ_BARS];
 } system_ui_chip_t;
 
 typedef struct {
@@ -234,6 +258,15 @@ typedef struct {
     system_ui_chip_t wifi_chip;
     system_ui_chip_t service_chip;
     system_ui_chip_t agent_chip;
+    system_ui_chip_t radio_chip;
+    lv_obj_t *caption_panel;
+    lv_obj_t *caption_who_label;
+    lv_obj_t *caption_text_label;
+    lv_timer_t *caption_timer;
+    lv_obj_t *volume_root;
+    lv_obj_t *volume_bar;
+    lv_obj_t *volume_label;
+    lv_timer_t *volume_timer;
     lv_obj_t *title_shadow;
     lv_obj_t *title_label;
     lv_obj_t *tagline_label;
@@ -293,6 +326,8 @@ typedef struct {
     char agent_text[SYSTEM_UI_AGENT_TEXT_LEN];
     char service_text[SYSTEM_UI_SERVICE_TEXT_LEN];
     bool service_ok;
+    bool radio_playing;
+    char radio_name[SYSTEM_UI_RADIO_NAME_LEN];
     char font_path[SYSTEM_UI_PATH_MAX];
 } system_ui_state_t;
 
@@ -360,6 +395,22 @@ void system_ui_callback_unlock(void);
 esp_err_t system_ui_set_network_status(bool sta_connected, const char *ap_ssid);
 esp_err_t system_ui_post_agent_state(system_ui_agent_state_t state, const char *text);
 esp_err_t system_ui_post_service_status(const char *name, bool ok);
+esp_err_t system_ui_post_caption(system_ui_caption_who_t who, const char *text);
+esp_err_t system_ui_post_radio(bool playing, const char *station);
+esp_err_t system_ui_post_volume(int percent);
+
+/* home_widgets.c: building blocks shared by the home page */
+esp_err_t system_ui_chip_add_eq_locked(system_ui_chip_t *chip);
+void system_ui_chip_eq_set_locked(system_ui_chip_t *chip, bool active, uint32_t color);
+esp_err_t system_ui_chip_add_wifi_icon_locked(system_ui_chip_t *chip);
+void system_ui_chip_wifi_icon_set_locked(system_ui_chip_t *chip, uint32_t color, int lit_bars);
+void system_ui_caption_show_locked(system_ui_caption_who_t who, const char *text);
+void system_ui_volume_show_locked(int percent);
+void system_ui_widgets_home_deleted_locked(void);
+void system_ui_widgets_delete_locked(void);
+/* home_screen.c: geometry the widgets align to */
+void system_ui_home_content_area(int32_t *y, int32_t *h);
+int32_t system_ui_home_bottom_inset(void);
 esp_err_t system_ui_overlay_set_visible(bool visible);
 esp_err_t system_ui_launcher_set_select_callback(system_ui_launcher_select_cb_t cb, void *user_ctx);
 esp_err_t system_ui_jobs_set_provider(system_ui_jobs_provider_cb_t cb, void *user_ctx);

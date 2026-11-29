@@ -154,6 +154,41 @@ static void system_ui_handle_service_status_event(const system_ui_work_event_t *
     system_ui_unlock();
 }
 
+static void system_ui_handle_caption_event(const system_ui_work_event_t *event)
+{
+    if (system_ui_lock() != ESP_OK) {
+        return;
+    }
+    if (s_ui.started && event->generation == s_ui.generation) {
+        system_ui_caption_show_locked(event->caption.who, event->caption.text);
+    }
+    system_ui_unlock();
+}
+
+static void system_ui_handle_radio_event(const system_ui_work_event_t *event)
+{
+    if (system_ui_lock() != ESP_OK) {
+        return;
+    }
+    if (s_ui.started && event->generation == s_ui.generation) {
+        s_ui.radio_playing = event->radio.playing;
+        strlcpy(s_ui.radio_name, event->radio.station, sizeof(s_ui.radio_name));
+        system_ui_home_update_locked();
+    }
+    system_ui_unlock();
+}
+
+static void system_ui_handle_volume_event(const system_ui_work_event_t *event)
+{
+    if (system_ui_lock() != ESP_OK) {
+        return;
+    }
+    if (s_ui.started && event->generation == s_ui.generation) {
+        system_ui_volume_show_locked(event->volume_percent);
+    }
+    system_ui_unlock();
+}
+
 static void system_ui_handle_nav_event(const system_ui_work_event_t *event)
 {
     if (system_ui_lock() != ESP_OK) {
@@ -220,6 +255,15 @@ static void system_ui_event_task(void *arg)
             break;
         case SYSTEM_UI_WORK_EVENT_NAV:
             system_ui_handle_nav_event(&event);
+            break;
+        case SYSTEM_UI_WORK_EVENT_CAPTION:
+            system_ui_handle_caption_event(&event);
+            break;
+        case SYSTEM_UI_WORK_EVENT_RADIO:
+            system_ui_handle_radio_event(&event);
+            break;
+        case SYSTEM_UI_WORK_EVENT_VOLUME:
+            system_ui_handle_volume_event(&event);
             break;
         case SYSTEM_UI_WORK_EVENT_STOP:
         default:
@@ -407,6 +451,7 @@ static void system_ui_delete_ui_locked(void)
     display_service_set_default_screen_locked(NULL);
     system_ui_delete_jobs_locked();
     system_ui_delete_overlay_locked();
+    system_ui_widgets_delete_locked();
     system_ui_delete_home_locked();
     system_ui_destroy_font_locked();
     system_ui_clear_callbacks_locked();
@@ -547,6 +592,21 @@ esp_err_t system_ui_set_agent_state(system_ui_agent_state_t state, const char *t
 esp_err_t system_ui_set_service_status(const char *name, bool ok)
 {
     return system_ui_post_service_status(name, ok);
+}
+
+esp_err_t system_ui_show_caption(system_ui_caption_who_t who, const char *text)
+{
+    return system_ui_post_caption(who, text);
+}
+
+esp_err_t system_ui_set_radio(bool playing, const char *station)
+{
+    return system_ui_post_radio(playing, station);
+}
+
+esp_err_t system_ui_show_volume(int percent)
+{
+    return system_ui_post_volume(percent);
 }
 
 esp_err_t system_ui_navigate(system_ui_nav_t nav)

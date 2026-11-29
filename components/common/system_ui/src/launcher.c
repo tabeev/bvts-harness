@@ -479,7 +479,8 @@ static esp_err_t system_ui_launcher_create_app_card(lv_obj_t *tile,
     ESP_RETURN_ON_FALSE(card != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create launcher card failed");
     lv_obj_set_pos(card, cell_x, cell_y);
     lv_obj_set_size(card, grid->cell_w, grid->tile_h);
-    lv_obj_set_style_bg_opa(card, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_color(card, system_ui_color(SYSTEM_UI_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_pad_all(card, 0, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
@@ -565,7 +566,7 @@ static esp_err_t system_ui_launcher_create_app_card(lv_obj_t *tile,
                     grid->title_h);
     lv_obj_set_style_text_color(label, system_ui_color(SYSTEM_UI_COLOR_TEXT), 0);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    system_ui_apply_font(label);
+    system_ui_apply_tagline_font(label);
     lv_obj_align(label, LV_ALIGN_TOP_MID, 0, grid->icon + grid->icon_title_gap);
     return ESP_OK;
 }
@@ -606,15 +607,18 @@ static esp_err_t system_ui_launcher_create_page_locked(size_t page_index)
     int32_t header_pad = system_ui_clamp_i32(short_side / 16, 14, 30);
     int32_t header_y = system_ui_clamp_i32(short_side / 22, 10, 20);
 
-    char header[48];
-    snprintf(header, sizeof(header), "%u/%u",
-             (unsigned)(page_index + 1), (unsigned)s_ui.launcher_page_count);
-    lv_obj_t *header_label = lv_label_create(tile);
-    ESP_RETURN_ON_FALSE(header_label != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create launcher header failed");
-    lv_label_set_text(header_label, header);
-    lv_obj_set_style_text_color(header_label, system_ui_color(SYSTEM_UI_COLOR_MUTED), 0);
-    system_ui_apply_font(header_label);
-    lv_obj_align(header_label, LV_ALIGN_TOP_RIGHT, -header_pad, header_y);
+    /* The page counter only matters when there is more than one page. */
+    if (s_ui.launcher_page_count > 1) {
+        char header[48];
+        snprintf(header, sizeof(header), "%u/%u",
+                 (unsigned)(page_index + 1), (unsigned)s_ui.launcher_page_count);
+        lv_obj_t *header_label = lv_label_create(tile);
+        ESP_RETURN_ON_FALSE(header_label != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create launcher header failed");
+        lv_label_set_text(header_label, header);
+        lv_obj_set_style_text_color(header_label, system_ui_color(SYSTEM_UI_COLOR_ACCENT), 0);
+        system_ui_apply_tagline_font(header_label);
+        lv_obj_align(header_label, LV_ALIGN_TOP_RIGHT, -header_pad, header_y);
+    }
 
     system_ui_launcher_grid_t grid =
         system_ui_launcher_compute_grid((int32_t)s_ui.width, (int32_t)s_ui.height);

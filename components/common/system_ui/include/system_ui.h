@@ -30,6 +30,12 @@ esp_err_t system_ui_set_agent_state(system_ui_agent_state_t state, const char *t
 esp_err_t system_ui_set_service_status(const char *name, bool ok);
 esp_err_t system_ui_show_task_panel(bool visible);
 esp_err_t system_ui_refresh_tasks(void);
+/* Voice caption card (what the user said / what the agent answered); hides itself after a while. */
+esp_err_t system_ui_show_caption(system_ui_caption_who_t who, const char *text);
+/* "Now playing" chip in the status bar. station may be NULL; playing=false hides the chip. */
+esp_err_t system_ui_set_radio(bool playing, const char *station);
+/* Short volume toast (0..100). */
+esp_err_t system_ui_show_volume(int percent);
 /* Button-style navigation for boards without touch. Non-blocking. */
 esp_err_t system_ui_navigate(system_ui_nav_t nav);
 void system_ui_click_feedback(void);

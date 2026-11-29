@@ -20,6 +20,9 @@
 #define SYSTEM_UI_HOME_STRIPE_GAP_PX 3
 #define SYSTEM_UI_HOME_STRIPE_BASE_PX 6
 #define SYSTEM_UI_HOME_FALLBACK_TITLE_H 56
+#define SYSTEM_UI_HOME_CONTENT_GAP_PX 8
+#define SYSTEM_UI_HOME_CONTENT_MIN_H 60
+#define SYSTEM_UI_HOME_TOAST_MARGIN_PX 10
 #define SYSTEM_UI_HOME_TITLE_TEXT "BVTS"
 #define SYSTEM_UI_HOME_TAGLINE_TEXT "всем тем кто здесь"
 
@@ -76,23 +79,29 @@ static system_ui_home_layout_t system_ui_home_layout(void)
 #define SYSTEM_UI_AGENT_CHIP_BORDER_PX 2
 #define SYSTEM_UI_PULSE_MS 700
 #define SYSTEM_UI_CHIP_BAR_GAP 8
-#define SYSTEM_UI_WIFI_TEXT "Wi-Fi"
-#define SYSTEM_UI_AP_TEXT "AP"
+#define SYSTEM_UI_RADIO_DEFAULT_NAME "радио"
+#define SYSTEM_UI_RADIO_LABEL_MAX_W 100
 
 static const char *system_ui_agent_default_text(system_ui_agent_state_t state)
 {
     switch (state) {
     case SYSTEM_UI_AGENT_PREPARING:
-        return "Preparing";
+        return "готовлюсь";
     case SYSTEM_UI_AGENT_THINKING:
-        return "Thinking";
+        return "думаю";
     case SYSTEM_UI_AGENT_TOOL:
-        return "Working";
+        return "работаю";
     case SYSTEM_UI_AGENT_REPLYING:
-        return "Replying";
+        return "отвечаю";
+    case SYSTEM_UI_AGENT_LISTENING:
+        return "слушаю";
+    case SYSTEM_UI_AGENT_RECOGNIZING:
+        return "распознаю";
+    case SYSTEM_UI_AGENT_SPEAKING:
+        return "говорю";
     case SYSTEM_UI_AGENT_IDLE:
     default:
-        return "Idle";
+        return "на связи";
     }
 }
 
@@ -107,6 +116,12 @@ static uint32_t system_ui_agent_color(system_ui_agent_state_t state)
         return SYSTEM_UI_COLOR_TOOL;
     case SYSTEM_UI_AGENT_REPLYING:
         return SYSTEM_UI_COLOR_OK;
+    case SYSTEM_UI_AGENT_LISTENING:
+        return SYSTEM_UI_COLOR_NEON_PINK;
+    case SYSTEM_UI_AGENT_RECOGNIZING:
+        return SYSTEM_UI_COLOR_WARN;
+    case SYSTEM_UI_AGENT_SPEAKING:
+        return SYSTEM_UI_COLOR_SUN;
     case SYSTEM_UI_AGENT_IDLE:
     default:
         return SYSTEM_UI_COLOR_FAINT;
@@ -143,7 +158,7 @@ static esp_err_t system_ui_chip_create(lv_obj_t *parent, system_ui_chip_t *chip,
     ESP_RETURN_ON_FALSE(chip->label != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create chip label failed");
     lv_label_set_long_mode(chip->label, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_color(chip->label, system_ui_color(SYSTEM_UI_COLOR_TEXT), 0);
-    system_ui_apply_font(chip->label);
+    system_ui_apply_tagline_font(chip->label);
     return ESP_OK;
 }
 
@@ -178,7 +193,9 @@ static void system_ui_home_update_agent_locked(void)
 
     lv_anim_delete(chip->dot, system_ui_pulse_exec_cb);
     lv_obj_set_style_bg_opa(chip->dot, LV_OPA_COVER, 0);
-    if (s_ui.agent_state != SYSTEM_UI_AGENT_IDLE) {
+    bool eq = s_ui.agent_state == SYSTEM_UI_AGENT_LISTENING || s_ui.agent_state == SYSTEM_UI_AGENT_SPEAKING;
+    system_ui_chip_eq_set_locked(chip, eq, color);
+    if (s_ui.agent_state != SYSTEM_UI_AGENT_IDLE && !eq) {
         lv_anim_t anim;
         lv_anim_init(&anim);
         lv_anim_set_var(&anim, chip->dot);
@@ -194,20 +211,32 @@ static void system_ui_home_update_agent_locked(void)
 static void system_ui_home_update_status_locked(void)
 {
     if (s_ui.sta_connected) {
-        system_ui_chip_set(&s_ui.wifi_chip, SYSTEM_UI_WIFI_TEXT, SYSTEM_UI_COLOR_OK);
+        system_ui_chip_wifi_icon_set_locked(&s_ui.wifi_chip, SYSTEM_UI_COLOR_OK, SYSTEM_UI_EQ_BARS);
     } else if (s_ui.ap_ssid[0]) {
-        system_ui_chip_set(&s_ui.wifi_chip, SYSTEM_UI_AP_TEXT, SYSTEM_UI_COLOR_WARN);
+        system_ui_chip_wifi_icon_set_locked(&s_ui.wifi_chip, SYSTEM_UI_COLOR_WARN, SYSTEM_UI_EQ_BARS - 1);
     } else {
-        system_ui_chip_set(&s_ui.wifi_chip, SYSTEM_UI_WIFI_TEXT, SYSTEM_UI_COLOR_ERR);
+        system_ui_chip_wifi_icon_set_locked(&s_ui.wifi_chip, SYSTEM_UI_COLOR_ERR, 1);
     }
 
     if (s_ui.service_chip.obj) {
         if (s_ui.service_text[0]) {
             lv_obj_remove_flag(s_ui.service_chip.obj, LV_OBJ_FLAG_HIDDEN);
-            system_ui_chip_set(&s_ui.service_chip, s_ui.service_text,
-                               s_ui.service_ok ? SYSTEM_UI_COLOR_OK : SYSTEM_UI_COLOR_ERR);
+            lv_obj_set_style_bg_color(s_ui.service_chip.dot,
+                                      system_ui_color(s_ui.service_ok ? SYSTEM_UI_COLOR_OK : SYSTEM_UI_COLOR_ERR), 0);
         } else {
             lv_obj_add_flag(s_ui.service_chip.obj, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    if (s_ui.radio_chip.obj) {
+        if (s_ui.radio_playing) {
+            lv_obj_remove_flag(s_ui.radio_chip.obj, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(s_ui.radio_chip.label,
+                              s_ui.radio_name[0] ? s_ui.radio_name : SYSTEM_UI_RADIO_DEFAULT_NAME);
+            system_ui_chip_eq_set_locked(&s_ui.radio_chip, true, SYSTEM_UI_COLOR_ACCENT);
+        } else {
+            system_ui_chip_eq_set_locked(&s_ui.radio_chip, false, SYSTEM_UI_COLOR_ACCENT);
+            lv_obj_add_flag(s_ui.radio_chip.obj, LV_OBJ_FLAG_HIDDEN);
         }
     }
 }
@@ -232,12 +261,25 @@ static esp_err_t system_ui_home_create_status_bar_locked(const system_ui_home_la
     lv_obj_set_flex_align(s_ui.status_bar, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(s_ui.status_bar, LV_OBJ_FLAG_SCROLLABLE);
 
+    /* The bar carries icons only: Wi-Fi bars, a service dot and the radio equalizer. */
     ESP_RETURN_ON_ERROR(system_ui_chip_create(s_ui.status_bar, &s_ui.wifi_chip, SYSTEM_UI_CHIP_PAD_X,
                                               SYSTEM_UI_CHIP_PAD_Y, SYSTEM_UI_CHIP_DOT_SIZE),
                         SYSTEM_UI_TAG, "create wifi chip failed");
+    lv_obj_add_flag(s_ui.wifi_chip.dot, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_ui.wifi_chip.label, LV_OBJ_FLAG_HIDDEN);
+    ESP_RETURN_ON_ERROR(system_ui_chip_add_wifi_icon_locked(&s_ui.wifi_chip), SYSTEM_UI_TAG, "wifi icon failed");
+
     ESP_RETURN_ON_ERROR(system_ui_chip_create(s_ui.status_bar, &s_ui.service_chip, SYSTEM_UI_CHIP_PAD_X,
                                               SYSTEM_UI_CHIP_PAD_Y, SYSTEM_UI_CHIP_DOT_SIZE),
                         SYSTEM_UI_TAG, "create service chip failed");
+    lv_obj_add_flag(s_ui.service_chip.label, LV_OBJ_FLAG_HIDDEN);
+
+    ESP_RETURN_ON_ERROR(system_ui_chip_create(s_ui.status_bar, &s_ui.radio_chip, SYSTEM_UI_CHIP_PAD_X,
+                                              SYSTEM_UI_CHIP_PAD_Y, SYSTEM_UI_CHIP_DOT_SIZE),
+                        SYSTEM_UI_TAG, "create radio chip failed");
+    lv_obj_set_style_max_width(s_ui.radio_chip.label, SYSTEM_UI_RADIO_LABEL_MAX_W, 0);
+    ESP_RETURN_ON_ERROR(system_ui_chip_add_eq_locked(&s_ui.radio_chip), SYSTEM_UI_TAG, "radio eq failed");
+    lv_obj_add_flag(s_ui.radio_chip.obj, LV_OBJ_FLAG_HIDDEN);
     return ESP_OK;
 }
 
@@ -319,6 +361,7 @@ static esp_err_t system_ui_create_home_tile_locked(void)
     ESP_RETURN_ON_ERROR(system_ui_chip_create(s_ui.home_tile, &s_ui.agent_chip, SYSTEM_UI_AGENT_CHIP_PAD_X,
                                               SYSTEM_UI_AGENT_CHIP_PAD_Y, SYSTEM_UI_AGENT_CHIP_DOT_SIZE),
                         SYSTEM_UI_TAG, "create agent chip failed");
+    ESP_RETURN_ON_ERROR(system_ui_chip_add_eq_locked(&s_ui.agent_chip), SYSTEM_UI_TAG, "agent eq failed");
     lv_obj_set_style_border_width(s_ui.agent_chip.obj, SYSTEM_UI_AGENT_CHIP_BORDER_PX, 0);
     lv_obj_align(s_ui.agent_chip.obj, LV_ALIGN_TOP_MID, 0, layout.agent_y);
 
@@ -416,6 +459,8 @@ void system_ui_delete_home_locked(void)
     s_ui.wifi_chip = (system_ui_chip_t){0};
     s_ui.service_chip = (system_ui_chip_t){0};
     s_ui.agent_chip = (system_ui_chip_t){0};
+    s_ui.radio_chip = (system_ui_chip_t){0};
+    system_ui_widgets_home_deleted_locked();
 }
 
 esp_err_t system_ui_set_network_status(bool sta_connected, const char *ap_ssid)
@@ -456,4 +501,23 @@ esp_err_t system_ui_post_service_status(const char *name, bool ok)
     strlcpy(event.service_status.text, name ? name : "", sizeof(event.service_status.text));
     event.service_status.ok = ok;
     return system_ui_post_work_event(&event, 0);
+}
+
+/* Vertical band between the status bar and the agent pill, used by the caption card. */
+void system_ui_home_content_area(int32_t *y, int32_t *h)
+{
+    system_ui_home_layout_t layout = system_ui_home_layout();
+    int32_t top = layout.header_y + layout.status_h + SYSTEM_UI_HOME_CONTENT_GAP_PX;
+    int32_t bottom = layout.agent_y - SYSTEM_UI_HOME_CONTENT_GAP_PX;
+
+    *y = top;
+    *h = system_ui_max_i32(bottom - top, SYSTEM_UI_HOME_CONTENT_MIN_H);
+}
+
+/* Height of the sunset stripes plus a margin, so floating toasts clear them. */
+int32_t system_ui_home_bottom_inset(void)
+{
+    system_ui_home_layout_t layout = system_ui_home_layout();
+
+    return SYSTEM_UI_HOME_STRIPE_COUNT * (layout.stripe_h + SYSTEM_UI_HOME_STRIPE_GAP_PX) + SYSTEM_UI_HOME_TOAST_MARGIN_PX;
 }

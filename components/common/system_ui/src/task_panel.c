@@ -116,7 +116,7 @@ static esp_err_t system_ui_jobs_create_label(lv_obj_t *parent,
     ESP_RETURN_ON_FALSE(label != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create jobs label failed");
     lv_label_set_text(label, text ? text : "");
     lv_obj_set_style_text_color(label, color, 0);
-    system_ui_apply_font(label);
+    system_ui_apply_tagline_font(label);
     *ret_label = label;
     return ESP_OK;
 }
@@ -140,7 +140,7 @@ static esp_err_t system_ui_jobs_create_row_locked(system_ui_jobs_row_t *slot)
     ESP_RETURN_ON_FALSE(row != NULL, ESP_ERR_NO_MEM, SYSTEM_UI_TAG, "create jobs row failed");
     lv_obj_set_width(row, LV_PCT(100));
     lv_obj_set_height(row, row_h);
-    lv_obj_set_style_radius(row, 0, 0);
+    lv_obj_set_style_radius(row, SYSTEM_UI_PANEL_ROW_RADIUS_PX, 0);
     lv_obj_set_style_bg_color(row, system_ui_color(SYSTEM_UI_COLOR_SURFACE), 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(row, system_ui_color(SYSTEM_UI_COLOR_LINE), 0);
@@ -170,11 +170,10 @@ static esp_err_t system_ui_jobs_create_row_locked(system_ui_jobs_row_t *slot)
                         SYSTEM_UI_TAG, "create jobs stop failed");
     lv_obj_set_size(stop_button, stop_w, stop_h);
     lv_obj_align(stop_button, LV_ALIGN_TOP_RIGHT, 0, 0);
-    lv_obj_set_style_radius(stop_button, 0, 0);
-    lv_obj_set_style_bg_color(stop_button, system_ui_color(SYSTEM_UI_COLOR_PANEL), 0);
+    lv_obj_set_style_radius(stop_button, SYSTEM_UI_PANEL_BUTTON_RADIUS_PX, 0);
+    lv_obj_set_style_bg_color(stop_button, system_ui_color(SYSTEM_UI_COLOR_NEON_PINK), 0);
     lv_obj_set_style_bg_opa(stop_button, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(stop_button, system_ui_color(SYSTEM_UI_COLOR_LINE), 0);
-    lv_obj_set_style_border_width(stop_button, 1, 0);
+    lv_obj_set_style_border_width(stop_button, 0, 0);
     lv_obj_set_style_pad_all(stop_button, 0, 0);
     lv_obj_add_flag(stop_button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(stop_button, LV_OBJ_FLAG_SCROLLABLE);
@@ -182,7 +181,7 @@ static esp_err_t system_ui_jobs_create_row_locked(system_ui_jobs_row_t *slot)
     lv_obj_add_event_cb(stop_button, system_ui_jobs_stop_event_cb, LV_EVENT_CLICKED, slot);
     slot->stop_button = stop_button;
 
-    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(stop_button, "Stop",
+    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(stop_button, SYSTEM_UI_TEXT_STOP,
                                                      system_ui_color(SYSTEM_UI_COLOR_TEXT),
                                                      &slot->stop_label),
                         SYSTEM_UI_TAG, "create jobs stop label failed");
@@ -344,16 +343,16 @@ esp_err_t system_ui_create_jobs_locked(void)
                         SYSTEM_UI_TAG, "create jobs panel failed");
     lv_obj_set_size(s_ui.jobs_panel, panel_w, panel_h);
     lv_obj_align(s_ui.jobs_panel, LV_ALIGN_TOP_MID, 0, side_pad / 2);
-    lv_obj_set_style_radius(s_ui.jobs_panel, 0, 0);
+    lv_obj_set_style_radius(s_ui.jobs_panel, SYSTEM_UI_PANEL_RADIUS_PX, 0);
     lv_obj_set_style_bg_color(s_ui.jobs_panel, system_ui_color(SYSTEM_UI_COLOR_SURFACE), 0);
     lv_obj_set_style_bg_opa(s_ui.jobs_panel, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(s_ui.jobs_panel, system_ui_color(SYSTEM_UI_COLOR_LINE), 0);
-    lv_obj_set_style_border_width(s_ui.jobs_panel, 1, 0);
+    lv_obj_set_style_border_color(s_ui.jobs_panel, system_ui_color(SYSTEM_UI_COLOR_ACCENT), 0);
+    lv_obj_set_style_border_width(s_ui.jobs_panel, 2, 0);
     lv_obj_set_style_pad_all(s_ui.jobs_panel, panel_pad, 0);
     lv_obj_add_flag(s_ui.jobs_panel, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s_ui.jobs_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_panel, "Jobs",
+    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_panel, SYSTEM_UI_TEXT_TASKS,
                                                      system_ui_color(SYSTEM_UI_COLOR_TEXT), &title),
                         SYSTEM_UI_TAG, "create jobs title failed");
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 2);
@@ -363,19 +362,17 @@ esp_err_t system_ui_create_jobs_locked(void)
                         SYSTEM_UI_TAG, "create jobs stop all failed");
     lv_obj_set_size(s_ui.jobs_stop_all_button, stop_all_w, stop_all_h);
     lv_obj_align(s_ui.jobs_stop_all_button, LV_ALIGN_TOP_RIGHT, 0, 0);
-    lv_obj_set_style_radius(s_ui.jobs_stop_all_button, 0, 0);
+    lv_obj_set_style_radius(s_ui.jobs_stop_all_button, SYSTEM_UI_PANEL_BUTTON_RADIUS_PX, 0);
     lv_obj_set_style_bg_color(s_ui.jobs_stop_all_button,
-                              system_ui_color(SYSTEM_UI_COLOR_PANEL), 0);
+                              system_ui_color(SYSTEM_UI_COLOR_NEON_PINK), 0);
     lv_obj_set_style_bg_opa(s_ui.jobs_stop_all_button, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(s_ui.jobs_stop_all_button,
-                                  system_ui_color(SYSTEM_UI_COLOR_LINE), 0);
-    lv_obj_set_style_border_width(s_ui.jobs_stop_all_button, 1, 0);
+    lv_obj_set_style_border_width(s_ui.jobs_stop_all_button, 0, 0);
     lv_obj_add_flag(s_ui.jobs_stop_all_button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s_ui.jobs_stop_all_button, LV_OBJ_FLAG_SCROLLABLE);
     system_ui_add_click_feedback(s_ui.jobs_stop_all_button);
     lv_obj_add_event_cb(s_ui.jobs_stop_all_button, system_ui_jobs_stop_all_event_cb, LV_EVENT_CLICKED, NULL);
 
-    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_stop_all_button, "Stop All",
+    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_stop_all_button, SYSTEM_UI_TEXT_STOP_ALL,
                                                      system_ui_color(SYSTEM_UI_COLOR_TEXT),
                                                      &s_ui.jobs_stop_all_label),
                         SYSTEM_UI_TAG, "create jobs stop all label failed");
@@ -394,7 +391,7 @@ esp_err_t system_ui_create_jobs_locked(void)
     lv_obj_set_scrollbar_mode(s_ui.jobs_list, LV_SCROLLBAR_MODE_AUTO);
     ESP_RETURN_ON_ERROR(system_ui_jobs_create_rows_locked(), SYSTEM_UI_TAG, "create jobs rows failed");
 
-    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_panel, "No running jobs",
+    ESP_RETURN_ON_ERROR(system_ui_jobs_create_label(s_ui.jobs_panel, SYSTEM_UI_TEXT_NO_TASKS,
                                                      system_ui_color(SYSTEM_UI_COLOR_MUTED),
                                                      &s_ui.jobs_empty_label),
                         SYSTEM_UI_TAG, "create jobs empty label failed");

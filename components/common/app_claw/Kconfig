@@ -43,19 +43,21 @@ menu "App Claw Config"
         range -1 48
         default -1
         help
-            Active-low button that starts or stops the station URL in
-            DATA/radio/station.url, falling back to SYSTEM/radio/station.url.
-            Requires an audio output device and a network connection.
+            Active-low button: a click starts or stops the radio; a long press
+            opens the station picker (stations from radio/stations.txt as
+            "name|url" lines, falling back to radio/station.url in DATA, then
+            SYSTEM). Requires an audio output device and a network connection.
 
-    config APP_CLAW_RADIO_NEXT_BUTTON_GPIO
-        int "Internet radio next-station button GPIO (-1 = disabled)"
-        depends on APP_CLAW_RADIO_BUTTON_GPIO >= 0
+    config APP_CLAW_SIDE_BUTTON_GPIO
+        int "Side button GPIO: volume and Wi-Fi picker (-1 = disabled)"
+        depends on APP_CLAW_SYSTEM_UI_ENABLE
         range -1 48
         default -1
         help
-            Active-low button that switches to the next station of
-            radio/stations.txt (lines of "name|url"), starting playback if the
-            radio is stopped.
+            Active-low button. A click cycles the output volume through
+            20/40/60/80/100 percent and wraps around; a long press opens the
+            Wi-Fi network picker on the screen. While any picker is open, a
+            click moves its cursor and a long press confirms the entry.
 
     config APP_CLAW_MAX_TOOL_ITERATIONS
         int "Maximum tool-call iterations per turn"

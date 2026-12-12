@@ -38,10 +38,12 @@ esp_err_t system_ui_set_radio(bool playing, const char *station);
 esp_err_t system_ui_show_volume(int percent);
 /* Button-style navigation for boards without touch. Non-blocking. */
 esp_err_t system_ui_navigate(system_ui_nav_t nav);
-/* Full-screen Wi-Fi network chooser: NEXT moves the cursor, SELECT confirms (last row cancels). */
-esp_err_t system_ui_show_wifi_picker(const char *const *names, size_t count, size_t active);
-bool system_ui_wifi_picker_is_open(void);
-esp_err_t system_ui_set_wifi_select_callback(system_ui_wifi_select_cb_t cb, void *user_ctx);
+/* Full-screen list chooser: NEXT moves the cursor, SELECT confirms (the last row cancels).
+ * active marks the current entry (>= count marks none). Names are copied. */
+esp_err_t system_ui_show_picker(system_ui_picker_kind_t kind, const char *title,
+                                const char *const *names, size_t count, size_t active);
+bool system_ui_picker_is_open(void);
+esp_err_t system_ui_set_picker_callback(system_ui_picker_select_cb_t cb, void *user_ctx);
 void system_ui_click_feedback(void);
 
 #ifdef __cplusplus

@@ -12,6 +12,7 @@
 #endif
 #if CONFIG_APP_CLAW_RADIO_BUTTON_GPIO >= 0
 #include "radio_mode.h"
+#include "wifi_manager.h"
 #endif
 #include "app_capabilities.h"
 #if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE
@@ -629,6 +630,54 @@ static system_ui_agent_state_t app_claw_phase_to_ui_state(claw_core_agent_loop_p
     }
 }
 
+#if CONFIG_APP_CLAW_VOICE_BUTTON_GPIO >= 0 && CONFIG_APP_CLAW_CAP_IM_LOCAL
+/* While the voice flow owns the pill (listening ... speaking) the core-phase poll stays quiet. */
+static volatile bool s_voice_busy;
+
+static void app_claw_voice_state_cb(voice_mode_state_t state, const char *text, void *user_ctx)
+{
+    system_ui_agent_state_t ui_state = SYSTEM_UI_AGENT_IDLE;
+    const char *ui_text = NULL;
+
+    (void)user_ctx;
+    switch (state) {
+    case VOICE_MODE_STATE_LISTENING:
+        ui_state = SYSTEM_UI_AGENT_LISTENING;
+        break;
+    case VOICE_MODE_STATE_TRANSCRIBING:
+        ui_state = SYSTEM_UI_AGENT_RECOGNIZING;
+        break;
+    case VOICE_MODE_STATE_SPEAKING:
+        ui_state = SYSTEM_UI_AGENT_SPEAKING;
+        break;
+    case VOICE_MODE_STATE_ERROR:
+        ui_state = SYSTEM_UI_AGENT_ERROR;
+        ui_text = text;      /* already a short Russian message */
+        break;
+    case VOICE_MODE_STATE_IDLE:
+    default:
+        break;
+    }
+    s_voice_busy = ui_state != SYSTEM_UI_AGENT_IDLE;
+    (void)system_ui_set_agent_state(ui_state, ui_text);
+}
+
+static void app_claw_voice_text_cb(voice_mode_text_who_t who, const char *text, void *user_ctx)
+{
+    (void)user_ctx;
+    (void)system_ui_show_caption(who == VOICE_MODE_TEXT_USER ? SYSTEM_UI_CAPTION_USER : SYSTEM_UI_CAPTION_AGENT,
+                                 text);
+}
+#endif
+
+#if CONFIG_APP_CLAW_RADIO_BUTTON_GPIO >= 0
+static void app_claw_radio_state_cb(bool playing, const char *station, void *user_ctx)
+{
+    (void)user_ctx;
+    (void)system_ui_set_radio(playing, station);
+}
+#endif
+
 /* Runs in the esp_timer task; system_ui_set_* only enqueue work, so this never blocks on LVGL. */
 static void app_claw_ui_status_timer_cb(void *arg)
 {
@@ -639,10 +688,15 @@ static void app_claw_ui_status_timer_cb(void *arg)
 #endif
     (void)arg;
 
+#if CONFIG_APP_CLAW_VOICE_BUTTON_GPIO >= 0 && CONFIG_APP_CLAW_CAP_IM_LOCAL
+    const bool voice_busy = s_voice_busy;
+#else
+    const bool voice_busy = false;
+#endif
     claw_core_handle_t core = app_claw_get_core();
     system_ui_agent_state_t state = core ? app_claw_phase_to_ui_state(claw_core_get_agent_loop_phase(core))
                                          : SYSTEM_UI_AGENT_IDLE;
-    if (!s_state_sent || state != s_last_state) {
+    if (!voice_busy && (!s_state_sent || state != s_last_state)) {
         if (system_ui_set_agent_state(state, NULL) == ESP_OK) {
             s_last_state = state;
             s_state_sent = true;
@@ -674,6 +728,55 @@ static esp_err_t app_claw_ui_status_start(void)
 }
 #endif
 
+#if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE && CONFIG_APP_CLAW_RADIO_BUTTON_GPIO >= 0 && \
+    CONFIG_APP_CLAW_RADIO_NEXT_BUTTON_GPIO >= 0
+#define APP_CLAW_WIFI_PICKER 1
+#endif
+
+#ifdef APP_CLAW_WIFI_PICKER
+/* While the Wi-Fi picker is open the side button drives it instead of changing the radio station. */
+static bool app_claw_side_click_cb(void *user_ctx)
+{
+    (void)user_ctx;
+    if (!system_ui_wifi_picker_is_open()) {
+        return false;
+    }
+    (void)system_ui_navigate(SYSTEM_UI_NAV_NEXT);
+    return true;
+}
+
+/* Long press: open the picker, or confirm the highlighted network when it is already open. */
+static void app_claw_side_long_cb(void *user_ctx)
+{
+    static char s_names[SYSTEM_UI_WIFI_MAX][33];
+    const char *list[SYSTEM_UI_WIFI_MAX];
+    size_t active = 0;
+    size_t count;
+
+    (void)user_ctx;
+    if (system_ui_wifi_picker_is_open()) {
+        (void)system_ui_navigate(SYSTEM_UI_NAV_SELECT);
+        return;
+    }
+    count = wifi_manager_get_networks(s_names, SYSTEM_UI_WIFI_MAX, &active);
+    for (size_t i = 0; i < count; i++) {
+        list[i] = s_names[i];
+    }
+    if (count > 0) {
+        (void)system_ui_show_wifi_picker(list, count, active);
+    }
+}
+
+static void app_claw_wifi_select_cb(size_t index, void *user_ctx)
+{
+    (void)user_ctx;
+    esp_err_t err = wifi_manager_select_network(index);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Wi-Fi switch failed: %s", esp_err_to_name(err));
+    }
+}
+#endif
+
 esp_err_t app_claw_ui_start(void)
 {
 #if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE
@@ -688,6 +791,9 @@ esp_err_t app_claw_ui_start(void)
     ESP_RETURN_ON_ERROR(system_ui_set_callbacks(&callbacks, NULL), TAG, "set system UI callbacks failed");
     ESP_RETURN_ON_ERROR(cap_lua_register_job_event_cb(app_claw_lua_job_event_cb, NULL),
                         TAG, "register Lua job event callback failed");
+#endif
+#ifdef APP_CLAW_WIFI_PICKER
+    (void)system_ui_set_wifi_select_callback(app_claw_wifi_select_cb, NULL);
 #endif
     ESP_RETURN_ON_ERROR(app_claw_nav_button_start(), TAG, "start nav button failed");
     return app_claw_ui_status_start();
@@ -1078,6 +1184,8 @@ esp_err_t app_claw_start(const app_claw_config_t *config, claw_hw_registry_handl
             .button_gpio = CONFIG_APP_CLAW_VOICE_BUTTON_GPIO,
             .groq_api_key = config->groq_api_key,
             .gemini_api_key = config->gemini_api_key,
+            .state_cb = app_claw_voice_state_cb,
+            .text_cb = app_claw_voice_text_cb,
         };
         esp_err_t voice_err = voice_mode_start(&voice_config);
 
@@ -1090,6 +1198,12 @@ esp_err_t app_claw_start(const app_claw_config_t *config, claw_hw_registry_handl
     if (!s_radio_mode) {
         const radio_mode_config_t radio_config = {
             .button_gpio = CONFIG_APP_CLAW_RADIO_BUTTON_GPIO,
+            .next_button_gpio = CONFIG_APP_CLAW_RADIO_NEXT_BUTTON_GPIO,
+            .state_cb = app_claw_radio_state_cb,
+#ifdef APP_CLAW_WIFI_PICKER
+            .next_click_cb = app_claw_side_click_cb,
+            .next_long_cb = app_claw_side_long_cb,
+#endif
         };
         esp_err_t radio_err = radio_mode_create(&radio_config, &s_radio_mode);
         if (radio_err != ESP_OK) {

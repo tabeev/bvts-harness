@@ -191,11 +191,30 @@ static void system_ui_handle_volume_event(const system_ui_work_event_t *event)
 
 static void system_ui_handle_nav_event(const system_ui_work_event_t *event)
 {
+    int picked = SYSTEM_UI_WIFI_NOT_HANDLED;
+
     if (system_ui_lock() != ESP_OK) {
         return;
     }
     if (s_ui.started && event->generation == s_ui.generation) {
-        system_ui_launcher_navigate_locked(event->nav);
+        picked = system_ui_wifi_picker_navigate_locked(event->nav);
+        if (picked == SYSTEM_UI_WIFI_NOT_HANDLED) {
+            system_ui_launcher_navigate_locked(event->nav);
+        }
+    }
+    system_ui_unlock();
+    if (picked >= 0) {
+        system_ui_wifi_picker_call_select((size_t)picked);
+    }
+}
+
+static void system_ui_handle_wifi_picker_event(const system_ui_work_event_t *event)
+{
+    if (system_ui_lock() != ESP_OK) {
+        return;
+    }
+    if (s_ui.started && event->generation == s_ui.generation) {
+        system_ui_wifi_picker_show_locked(event);
     }
     system_ui_unlock();
 }
@@ -258,6 +277,9 @@ static void system_ui_event_task(void *arg)
             break;
         case SYSTEM_UI_WORK_EVENT_CAPTION:
             system_ui_handle_caption_event(&event);
+            break;
+        case SYSTEM_UI_WORK_EVENT_WIFI_PICKER:
+            system_ui_handle_wifi_picker_event(&event);
             break;
         case SYSTEM_UI_WORK_EVENT_RADIO:
             system_ui_handle_radio_event(&event);
@@ -451,6 +473,7 @@ static void system_ui_delete_ui_locked(void)
     display_service_set_default_screen_locked(NULL);
     system_ui_delete_jobs_locked();
     system_ui_delete_overlay_locked();
+    system_ui_wifi_picker_delete_locked();
     system_ui_widgets_delete_locked();
     system_ui_delete_home_locked();
     system_ui_destroy_font_locked();
@@ -607,6 +630,11 @@ esp_err_t system_ui_set_radio(bool playing, const char *station)
 esp_err_t system_ui_show_volume(int percent)
 {
     return system_ui_post_volume(percent);
+}
+
+esp_err_t system_ui_show_wifi_picker(const char *const *names, size_t count, size_t active)
+{
+    return system_ui_post_wifi_picker(names, count, active);
 }
 
 esp_err_t system_ui_navigate(system_ui_nav_t nav)

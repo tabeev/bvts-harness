@@ -23,6 +23,8 @@ extern "C" {
 #define SYSTEM_UI_SERVICE_TEXT_LEN 24
 #define SYSTEM_UI_CAPTION_TEXT_LEN 160
 #define SYSTEM_UI_RADIO_NAME_LEN 24
+#define SYSTEM_UI_WIFI_MAX 5
+#define SYSTEM_UI_WIFI_NAME_LEN 33
 
 typedef enum {
     SYSTEM_UI_NAV_NEXT = 0, /* focus next launcher app; wraps back to the home page */
@@ -38,12 +40,16 @@ typedef enum {
     SYSTEM_UI_AGENT_LISTENING,   /* voice: microphone is recording */
     SYSTEM_UI_AGENT_RECOGNIZING, /* voice: speech is being transcribed */
     SYSTEM_UI_AGENT_SPEAKING,    /* voice: the reply is being spoken */
+    SYSTEM_UI_AGENT_ERROR,       /* short failure message shown in the pill */
 } system_ui_agent_state_t;
 
 typedef enum {
     SYSTEM_UI_CAPTION_USER = 0,
     SYSTEM_UI_CAPTION_AGENT,
 } system_ui_caption_who_t;
+
+/* Called when the user confirms a network in the Wi-Fi picker; index into the shown list. */
+typedef void (*system_ui_wifi_select_cb_t)(size_t index, void *user_ctx);
 
 typedef struct {
     uint32_t buffer_lines;

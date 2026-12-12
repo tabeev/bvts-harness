@@ -38,6 +38,7 @@
 #define VOICE_PEAK_TARGET        24000
 #define VOICE_GAIN_MAX           64
 #define VOICE_SILENCE_PEAK       60
+#define VOICE_ERROR_SHOW_MS      3000
 #define VOICE_WORKING_REPLY_TAG  "snapping on it"
 #define VOICE_REQUEST_MAX        (VOICE_TEXT_MAX + 256)
 #define VOICE_STYLE_HINT \
@@ -51,18 +52,31 @@ typedef struct {
     char api_key[VOICE_KEY_MAX];
     voice_mode_state_cb_t state_cb;
     void *state_cb_ctx;
+    voice_mode_text_cb_t text_cb;
+    void *text_cb_ctx;
     QueueHandle_t reply_queue;
     volatile bool active;
     volatile int64_t active_until_us;
     bool started;
+    bool error_pending;
 } voice_mode_ctx_t;
 
 static voice_mode_ctx_t s_voice;
 
 static void voice_set_state(voice_mode_state_t state, const char *text)
 {
+    if (state == VOICE_MODE_STATE_ERROR) {
+        s_voice.error_pending = true;
+    }
     if (s_voice.state_cb) {
         s_voice.state_cb(state, text, s_voice.state_cb_ctx);
+    }
+}
+
+static void voice_notify_text(voice_mode_text_who_t who, const char *text)
+{
+    if (s_voice.text_cb) {
+        s_voice.text_cb(who, text, s_voice.text_cb_ctx);
     }
 }
 
@@ -210,7 +224,7 @@ static void voice_handle_utterance(void)
     }
     if (!s_voice.api_key[0]) {
         ESP_LOGE(TAG, "Groq API key is not set (config field groq_api_key)");
-        voice_set_state(VOICE_MODE_STATE_ERROR, "No Groq key");
+        voice_set_state(VOICE_MODE_STATE_ERROR, "нет ключа Groq");
         goto done;
     }
     voice_set_state(VOICE_MODE_STATE_TRANSCRIBING, "Recognizing...");
@@ -218,7 +232,7 @@ static void voice_handle_utterance(void)
     if (err != ESP_OK || strlen(text) < 2) {
         ESP_LOGW(TAG, "speech not recognised (%s)", esp_err_to_name(err));
         voice_set_state(err == ESP_OK ? VOICE_MODE_STATE_IDLE : VOICE_MODE_STATE_ERROR,
-                        err == ESP_OK ? NULL : "STT failed");
+                        err == ESP_OK ? NULL : "не расслышал");
         goto done;
     }
     ESP_LOGI(TAG, "heard: %s", text);
@@ -227,6 +241,7 @@ static void voice_handle_utterance(void)
         voice_set_state(VOICE_MODE_STATE_IDLE, NULL);
         goto done;
     }
+    voice_notify_text(VOICE_MODE_TEXT_USER, text);
     char *request = malloc(VOICE_REQUEST_MAX);
 
     if (!request) {
@@ -238,10 +253,16 @@ static void voice_handle_utterance(void)
     free(request);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "send to agent failed: %s", esp_err_to_name(err));
-        voice_set_state(VOICE_MODE_STATE_ERROR, "Agent unavailable");
+        voice_set_state(VOICE_MODE_STATE_ERROR, "агент недоступен");
     }
 
 done:
+    if (s_voice.error_pending) {
+        /* Keep the error visible briefly, then return the indicator to idle. */
+        s_voice.error_pending = false;
+        vTaskDelay(pdMS_TO_TICKS(VOICE_ERROR_SHOW_MS));
+        voice_set_state(VOICE_MODE_STATE_IDLE, NULL);
+    }
     free(pcm);
     free(text);
 }
@@ -288,6 +309,7 @@ static void voice_tts_task(void *arg)
         if (xQueueReceive(s_voice.reply_queue, &reply, portMAX_DELAY) != pdTRUE || !reply) {
             continue;
         }
+        voice_notify_text(VOICE_MODE_TEXT_AGENT, reply);
         voice_set_state(VOICE_MODE_STATE_SPEAKING, "Speaking...");
         if (voice_tts_speak(reply) != ESP_OK) {
             ESP_LOGW(TAG, "speech playback failed");
@@ -341,6 +363,8 @@ esp_err_t voice_mode_start(const voice_mode_config_t *config)
     voice_tts_set_gemini_key(config->gemini_api_key);
     s_voice.state_cb = config->state_cb;
     s_voice.state_cb_ctx = config->state_cb_ctx;
+    s_voice.text_cb = config->text_cb;
+    s_voice.text_cb_ctx = config->text_cb_ctx;
 
     err = gpio_config(&io);
     if (err != ESP_OK) {

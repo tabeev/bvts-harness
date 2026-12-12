@@ -47,6 +47,16 @@ menu "App Claw Config"
             DATA/radio/station.url, falling back to SYSTEM/radio/station.url.
             Requires an audio output device and a network connection.
 
+    config APP_CLAW_RADIO_NEXT_BUTTON_GPIO
+        int "Internet radio next-station button GPIO (-1 = disabled)"
+        depends on APP_CLAW_RADIO_BUTTON_GPIO >= 0
+        range -1 48
+        default -1
+        help
+            Active-low button that switches to the next station of
+            radio/stations.txt (lines of "name|url"), starting playback if the
+            radio is stopped.
+
     config APP_CLAW_MAX_TOOL_ITERATIONS
         int "Maximum tool-call iterations per turn"
         default 64

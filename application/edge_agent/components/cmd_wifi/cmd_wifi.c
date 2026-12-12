@@ -37,6 +37,8 @@ static struct {
     struct arg_lit *scan;
     struct arg_lit *set;
     struct arg_lit *apply;
+    struct arg_lit *add;
+    struct arg_lit *remove_net;
     struct arg_str *ssid;
     struct arg_str *password;
     struct arg_end *end;
@@ -242,10 +244,38 @@ static int cmd_wifi_set(bool apply_now)
     return 0;
 }
 
+static int cmd_wifi_add(void)
+{
+    if (!wifi_args.ssid->count) {
+        return log_error("add", ESP_ERR_INVALID_ARG, "missing_ssid");
+    }
+    esp_err_t err = wifi_networks_add(wifi_args.ssid->sval[0],
+                                      wifi_args.password->count ? wifi_args.password->sval[0] : "");
+    if (err != ESP_OK) {
+        return log_error("add", err, "failed_to_add_network");
+    }
+    ESP_LOGI(TAG, "cmd=add ok=1 msg=network_added ssid=%s", wifi_args.ssid->sval[0]);
+    return 0;
+}
+
+static int cmd_wifi_remove(void)
+{
+    if (!wifi_args.ssid->count) {
+        return log_error("remove", ESP_ERR_INVALID_ARG, "missing_ssid");
+    }
+    esp_err_t err = wifi_networks_remove(wifi_args.ssid->sval[0]);
+    if (err != ESP_OK) {
+        return log_error("remove", err, "failed_to_remove_network");
+    }
+    ESP_LOGI(TAG, "cmd=remove ok=1 msg=network_removed ssid=%s", wifi_args.ssid->sval[0]);
+    return 0;
+}
+
 static int wifi_func(int argc, char **argv)
 {
     int nerrors = arg_parse(argc, argv, (void **)&wifi_args);
-    int op_count = wifi_args.status->count + wifi_args.scan->count + wifi_args.set->count;
+    int op_count = wifi_args.status->count + wifi_args.scan->count + wifi_args.set->count + wifi_args.add->count +
+                    wifi_args.remove_net->count;
 
     if (nerrors != 0) {
         return log_error("parse", ESP_ERR_INVALID_ARG, "invalid_arguments");
@@ -257,7 +287,7 @@ static int wifi_func(int argc, char **argv)
 
     if (op_count != 1) {
         return log_error("parse", ESP_ERR_INVALID_ARG,
-                         "exactly_one_of_status_scan_set_apply_required");
+                         "exactly_one_of_status_scan_set_add_apply_required");
     }
 
     if (wifi_args.status->count) {
@@ -265,6 +295,12 @@ static int wifi_func(int argc, char **argv)
     }
     if (wifi_args.scan->count) {
         return cmd_wifi_scan();
+    }
+    if (wifi_args.remove_net->count) {
+        return cmd_wifi_remove();
+    }
+    if (wifi_args.add->count) {
+        return cmd_wifi_add();
     }
     if (wifi_args.set->count) {
         return cmd_wifi_set(wifi_args.apply->count > 0);
@@ -278,9 +314,11 @@ void register_wifi_command(void)
     wifi_args.scan     = arg_lit0(NULL, "scan",     "Scan nearby Wi-Fi APs");
     wifi_args.set      = arg_lit0(NULL, "set",      "Save Wi-Fi credentials");
     wifi_args.apply    = arg_lit0(NULL, "apply",    "Apply saved Wi-Fi config, or combine with --set");
+    wifi_args.add      = arg_lit0(NULL, "add",      "Add an extra known network (--ssid, --password) tried when the main one fails");
+    wifi_args.remove_net = arg_lit0(NULL, "remove", "Remove an extra known network by --ssid");
     wifi_args.ssid     = arg_str0(NULL, "ssid",     "<ssid>",     "Wi-Fi SSID used by --set");
     wifi_args.password = arg_str0(NULL, "password", "<password>", "Wi-Fi password used by --set");
-    wifi_args.end = arg_end(8);
+    wifi_args.end = arg_end(9);
 
     const esp_console_cmd_t wifi_cmd = {
         .command = "wifi",
@@ -290,7 +328,8 @@ void register_wifi_command(void)
                 " wifi --scan\n"
                 " wifi --set --ssid MyWiFi --password secret\n"
                 " wifi --set --ssid MyWiFi --password secret --apply\n"
-                " wifi --apply\n",
+                " wifi --apply\n"
+                " wifi --add --ssid OfficeWiFi --password secret\n",
         .func = wifi_func,
         .argtable = &wifi_args,
     };

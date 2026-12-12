@@ -23,6 +23,13 @@ typedef enum {
 
 typedef void (*voice_mode_state_cb_t)(voice_mode_state_t state, const char *text, void *user_ctx);
 
+typedef enum {
+    VOICE_MODE_TEXT_USER = 0,   /* what the user said (recognised text) */
+    VOICE_MODE_TEXT_AGENT,      /* what the agent answered (spoken text) */
+} voice_mode_text_who_t;
+
+typedef void (*voice_mode_text_cb_t)(voice_mode_text_who_t who, const char *text, void *user_ctx);
+
 typedef struct {
     /** Active-low push-to-talk button GPIO (BOOT = 0). */
     int button_gpio;
@@ -33,6 +40,9 @@ typedef struct {
     /** Optional state notification (called from the voice tasks). */
     voice_mode_state_cb_t state_cb;
     void *state_cb_ctx;
+    /** Optional notification with the recognised and the spoken text. */
+    voice_mode_text_cb_t text_cb;
+    void *text_cb_ctx;
 } voice_mode_config_t;
 
 /**

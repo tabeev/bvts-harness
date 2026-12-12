@@ -1,10 +1,12 @@
 idf_component_register(
     SRCS
         "cmd_wifi.c"
+        "wifi_networks.c"
     INCLUDE_DIRS
         "."
     PRIV_REQUIRES
         console
         app_config
         wifi_manager
+        claw_core
 )

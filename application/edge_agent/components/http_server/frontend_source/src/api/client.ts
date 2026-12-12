@@ -455,6 +455,36 @@ export async function restartDevice() {
   );
 }
 
+export type WifiNetworksResponse = { networks: { ssid: string }[] };
+
+export function fetchWifiNetworks() {
+  return request<WifiNetworksResponse>('/api/wifi/networks', undefined, 'Failed to load Wi-Fi networks');
+}
+
+export function addWifiNetwork(ssid: string, password: string) {
+  return request<WifiNetworksResponse>(
+    '/api/wifi/networks',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ssid, password }),
+    },
+    'Failed to add Wi-Fi network',
+  );
+}
+
+export function removeWifiNetwork(ssid: string) {
+  return request<WifiNetworksResponse>(
+    '/api/wifi/networks/remove',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ssid }),
+    },
+    'Failed to remove Wi-Fi network',
+  );
+}
+
 export type WebImLink = { url: string; label: string };
 export type WebImMessage = {
   seq: number;

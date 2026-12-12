@@ -6,6 +6,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "app_config.h"
 #include "esp_err.h"
@@ -22,6 +23,12 @@ typedef struct {
     const char *ap_ip;
     const char *wifi_mode;
 } http_server_wifi_status_t;
+
+#define HTTP_SERVER_WIFI_NETWORKS_MAX 4
+
+typedef struct {
+    char ssid[33];
+} http_server_wifi_network_t;
 
 typedef struct {
     bool active;
@@ -43,6 +50,10 @@ typedef struct {
     esp_err_t (*save_config)(const app_config_t *config);
     esp_err_t (*get_wifi_status)(http_server_wifi_status_t *status);
     esp_err_t (*restart_device)(void);
+    /* Extra known Wi-Fi networks tried when the main one fails (optional). */
+    esp_err_t (*wifi_networks_list)(http_server_wifi_network_t *out, size_t max, size_t *count);
+    esp_err_t (*wifi_network_add)(const char *ssid, const char *password);
+    esp_err_t (*wifi_network_remove)(const char *ssid);
     esp_err_t (*wechat_login_start)(const char *account_id, bool force);
     esp_err_t (*wechat_login_get_status)(http_server_wechat_login_status_t *status);
     esp_err_t (*wechat_login_cancel)(void);

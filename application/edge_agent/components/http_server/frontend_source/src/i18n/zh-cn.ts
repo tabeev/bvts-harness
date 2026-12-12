@@ -100,6 +100,12 @@ export const zhCn: Dict = {
   saveError: '保存设置失败',
   restartHint: '保存后推荐重启设备以应用新设置',
 
+  sectionKnownNetworks: '已知网络',
+  knownNetworksHint: '主网络不可用时，设备会依次尝试这些备用网络。修改立即生效。',
+  knownNetworksEmpty: '暂无备用网络。',
+  knownNetworksAdd: '添加网络',
+  knownNetworksRemove: '删除',
+  knownNetworksAdded: '网络已添加',
   sectionWifi: 'Wi-Fi 设置',
   wifiSsid: 'Wi-Fi 名称 (SSID)',
   wifiPassword: 'Wi-Fi 密码',

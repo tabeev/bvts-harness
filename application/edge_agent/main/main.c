@@ -174,6 +174,22 @@ static esp_err_t main_save_claw_config(const app_claw_config_t *config, void *us
     return err;
 }
 
+static esp_err_t main_wifi_networks_list(http_server_wifi_network_t *out, size_t max, size_t *count)
+{
+    wifi_manager_network_t nets[WIFI_MANAGER_FALLBACK_MAX];
+    size_t n = 0;
+    esp_err_t err = wifi_networks_list(nets, WIFI_MANAGER_FALLBACK_MAX, &n);
+
+    if (err != ESP_OK) {
+        return err;
+    }
+    *count = n < max ? n : max;
+    for (size_t i = 0; i < *count; i++) {
+        strlcpy(out[i].ssid, nets[i].ssid, sizeof(out[i].ssid));
+    }
+    return ESP_OK;
+}
+
 static esp_err_t main_get_wifi_status(http_server_wifi_status_t *status)
 {
     ESP_RETURN_ON_FALSE(status, ESP_ERR_INVALID_ARG, TAG, "status is NULL");
@@ -433,6 +449,9 @@ void app_main(void)
             .load_config = main_load_config,
             .save_config = main_save_config,
             .get_wifi_status = main_get_wifi_status,
+            .wifi_networks_list = main_wifi_networks_list,
+            .wifi_network_add = wifi_networks_add,
+            .wifi_network_remove = wifi_networks_remove,
             .restart_device = main_restart_device,
 #if CONFIG_APP_CLAW_CAP_IM_WECHAT
             .wechat_login_start = main_wechat_login_start,
@@ -446,6 +465,7 @@ void app_main(void)
 
     log_wifi_startup_config(s_config);
 
+    (void)wifi_networks_load();
     esp_err_t wifi_err = wifi_manager_start(&(wifi_manager_config_t) {
         .sta_ssid = s_config->wifi_ssid,
         .sta_password = s_config->wifi_password,

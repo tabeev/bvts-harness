@@ -11,6 +11,7 @@ import { SavePanel } from '../components/ui/SavePanel';
 import { Banner } from '../components/ui/Banner';
 import { RestartConfirmModal } from '../components/system/RestartConfirmModal';
 import { pushToast } from '../state/toast';
+import { KnownNetworks } from '../components/system/KnownNetworks';
 
 type BasicForm = {
   wifi_ssid: string;
@@ -160,6 +161,9 @@ export const BasicPage: Component<{ onRestartRequest: () => void }> = (props) =>
               <option value="close_on_sta">{t('apBehaviorCloseOnSta') as string}</option>
             </SelectInput>
           </div>
+        </StaticConfigBlock>
+        <StaticConfigBlock title={t('sectionKnownNetworks') as string}>
+          <KnownNetworks />
         </StaticConfigBlock>
         <CollapsibleConfigBlock title={t('sectionAdvanced') as string} defaultOpen={false}>
           <div class="pt-2">

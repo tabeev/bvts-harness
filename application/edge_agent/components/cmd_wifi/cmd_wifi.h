@@ -9,6 +9,8 @@
 extern "C" {
 #endif
 
+#include "wifi_networks.h"
+
 void register_wifi_command(void);
 
 #ifdef __cplusplus

@@ -48,6 +48,9 @@ static const char *TAG = "wifi_manager";
 #endif
 #define WIFI_RETRY_MS CONFIG_APP_WIFI_RETRY_MS
 
+/* Delay before trying the next known network after a failed attempt. */
+#define WIFI_ROTATE_DELAY_MS 3000
+
 typedef enum {
     WM_STATE_OFF = 0,
     WM_STATE_PROVISION_AP, /* STA not configured, AP only. */
@@ -57,6 +60,10 @@ typedef enum {
 
 static EventGroupHandle_t s_wifi_event_group;
 static bool s_connected;
+static wifi_manager_network_t s_fallbacks[WIFI_MANAGER_FALLBACK_MAX];
+static size_t s_fallback_count;
+static size_t s_skip_rotate;  /* Disconnect events caused by a manual switch. */
+static size_t s_net_index;  /* 0 = primary, n = s_fallbacks[n - 1]. */
 static bool s_ap_active;
 static bool s_sta_configured;
 static char s_ip_addr[16] = "0.0.0.0";
@@ -226,6 +233,87 @@ esp_err_t wifi_manager_validate_config(const wifi_manager_config_t *config)
     return ESP_OK;
 }
 
+static void fill_sta_config(wifi_config_t *sta_cfg, const char *ssid, const char *password)
+{
+    const bool has_password = password && password[0] != '\0';
+
+    memset(sta_cfg, 0, sizeof(*sta_cfg));
+    strlcpy((char *)sta_cfg->sta.ssid, ssid, sizeof(sta_cfg->sta.ssid));
+    strlcpy((char *)sta_cfg->sta.password, has_password ? password : "", sizeof(sta_cfg->sta.password));
+    sta_cfg->sta.threshold.authmode = has_password ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    sta_cfg->sta.pmf_cfg.capable = true;
+    sta_cfg->sta.pmf_cfg.required = false;
+}
+
+esp_err_t wifi_manager_set_fallback_networks(const wifi_manager_network_t *networks, size_t count)
+{
+    size_t kept = 0;
+
+    if (count > 0 && !networks) return ESP_ERR_INVALID_ARG;
+    for (size_t i = 0; i < count && kept < WIFI_MANAGER_FALLBACK_MAX; i++) {
+        if (networks[i].ssid[0] == '\0') continue;
+        s_fallbacks[kept++] = networks[i];
+    }
+    s_fallback_count = kept;
+    if (s_net_index > s_fallback_count) s_net_index = 0;
+    return ESP_OK;
+}
+
+static void apply_network_index(size_t index)
+{
+    wifi_config_t sta_cfg;
+    const char *ssid;
+    const char *password;
+
+    s_net_index = index;
+    if (s_net_index == 0) {
+        ssid = s_config.sta_ssid;
+        password = s_config.sta_password;
+    } else {
+        ssid = s_fallbacks[s_net_index - 1].ssid;
+        password = s_fallbacks[s_net_index - 1].password;
+    }
+    fill_sta_config(&sta_cfg, ssid ? ssid : "", password);
+    ESP_LOGI(TAG, "Trying known network #%u (ssid_len=%u)", (unsigned)s_net_index,
+             (unsigned)(ssid ? strlen(ssid) : 0U));
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &sta_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Switching STA network failed: %s", esp_err_to_name(err));
+    }
+}
+
+/* A connect attempt failed: switch STA credentials to the next known network. */
+static void rotate_network(void)
+{
+    apply_network_index((s_net_index + 1) % (s_fallback_count + 1));
+}
+
+size_t wifi_manager_get_networks(char names[][33], size_t max, size_t *active)
+{
+    size_t n = 0;
+
+    if (s_sta_configured && n < max) {
+        strlcpy(names[n++], s_config.sta_ssid, 33);
+    }
+    for (size_t i = 0; i < s_fallback_count && n < max; i++) {
+        strlcpy(names[n++], s_fallbacks[i].ssid, 33);
+    }
+    if (active) *active = s_net_index < n ? s_net_index : 0;
+    return n;
+}
+
+esp_err_t wifi_manager_select_network(size_t index)
+{
+    if (!s_sta_configured || !s_wifi_started || index > s_fallback_count) return ESP_ERR_INVALID_STATE;
+    if (s_reconnect_timer) esp_timer_stop(s_reconnect_timer);
+    apply_network_index(index);
+    s_skip_rotate = 1;
+    esp_err_t err = esp_wifi_disconnect();
+    if (err != ESP_OK && err != ESP_ERR_WIFI_NOT_CONNECT) return err;
+    err = esp_wifi_connect();
+    return (err == ESP_OK || err == ESP_ERR_WIFI_CONN) ? ESP_OK : err;
+}
+
 static esp_err_t configure_sta_mode(const wifi_manager_config_t *config)
 {
     esp_err_t err = wifi_manager_validate_config(config);
@@ -244,15 +332,10 @@ static esp_err_t configure_sta_mode(const wifi_manager_config_t *config)
     if (s_reconnect_timer) esp_timer_stop(s_reconnect_timer);
     reset_sta_runtime_state();
 
+    s_net_index = 0;
     if (s_sta_configured) {
-        wifi_config_t sta_cfg = {0};
-        strlcpy((char *)sta_cfg.sta.ssid, s_config.sta_ssid, sizeof(sta_cfg.sta.ssid));
-        strlcpy((char *)sta_cfg.sta.password,
-                s_config.sta_password ? s_config.sta_password : "",
-                sizeof(sta_cfg.sta.password));
-        sta_cfg.sta.threshold.authmode = wifi_manager_sta_password_is_set() ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-        sta_cfg.sta.pmf_cfg.capable = true;
-        sta_cfg.sta.pmf_cfg.required = false;
+        wifi_config_t sta_cfg;
+        fill_sta_config(&sta_cfg, s_config.sta_ssid, s_config.sta_password);
 
         s_mode = WM_STATE_APSTA;
         err = esp_wifi_set_mode(WIFI_MODE_APSTA);
@@ -319,6 +402,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         case WIFI_EVENT_STA_DISCONNECTED: {
             const wifi_event_sta_disconnected_t *disc = event_data;
             uint16_t reason = disc ? disc->reason : 0;
+            const bool attempt_failed = !s_connected;
             strlcpy(s_ip_addr, "0.0.0.0", sizeof(s_ip_addr));
             if (s_connected) {
                 s_connected = false;
@@ -331,6 +415,20 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
             reopen_ap_if_needed();
             ESP_LOGI(TAG, "STA disconnected: reason=%u next_retry_ms=%d ap_active=%d mode=%s",
                      (unsigned)reason, WIFI_RETRY_MS, s_ap_active, wifi_manager_mode_string(s_mode));
+            if (s_skip_rotate > 0) {
+                /* Our own manual switch produced this event; the new attempt is already running. */
+                s_skip_rotate--;
+                arm_reconnect();
+                return;
+            }
+            if (attempt_failed && s_fallback_count > 0) {
+                rotate_network();
+                if (s_reconnect_timer) {
+                    esp_timer_stop(s_reconnect_timer);
+                    (void)esp_timer_start_once(s_reconnect_timer, (uint64_t)WIFI_ROTATE_DELAY_MS * 1000ULL);
+                }
+                return;
+            }
             arm_reconnect();
             return;
         }

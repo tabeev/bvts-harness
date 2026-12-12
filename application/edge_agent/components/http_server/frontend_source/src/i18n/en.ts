@@ -99,6 +99,12 @@ export const en = {
   saveError: 'Failed to save settings',
   restartHint: 'Restart the device after saving to apply new settings',
 
+  sectionKnownNetworks: 'Known networks',
+  knownNetworksHint: 'Extra networks the device switches to when the main one is unreachable. Changes apply immediately.',
+  knownNetworksEmpty: 'No extra networks yet.',
+  knownNetworksAdd: 'Add network',
+  knownNetworksRemove: 'Remove',
+  knownNetworksAdded: 'Network added',
   sectionWifi: 'Wi-Fi Settings',
   wifiSsid: 'Wi-Fi SSID',
   wifiPassword: 'Wi-Fi Password',

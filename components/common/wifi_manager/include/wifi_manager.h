@@ -6,6 +6,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -29,6 +30,14 @@ typedef struct {
     uint8_t ap_max_conn;
 } wifi_manager_config_t;
 
+#define WIFI_MANAGER_FALLBACK_MAX 4
+
+/** Extra network tried, in order, when the primary STA network cannot be joined. */
+typedef struct {
+    char ssid[33];
+    char password[65];
+} wifi_manager_network_t;
+
 typedef struct {
     bool sta_connected;
     bool ap_active;
@@ -50,6 +59,19 @@ esp_err_t wifi_manager_init(void);
 esp_err_t wifi_manager_start(const wifi_manager_config_t *config);
 esp_err_t wifi_manager_apply_sta_config(const wifi_manager_config_t *config);
 esp_err_t wifi_manager_validate_config(const wifi_manager_config_t *config);
+/**
+ * Replace the list of fallback networks (at most WIFI_MANAGER_FALLBACK_MAX, extras ignored).
+ * Whenever a connection attempt fails, the manager moves to the next network in the ring
+ * primary -> fallback[0] -> ... and retries; a dropped connection retries the same network.
+ */
+esp_err_t wifi_manager_set_fallback_networks(const wifi_manager_network_t *networks, size_t count);
+/**
+ * List the networks the manager can use: index 0 is the primary one, then the fallbacks.
+ * Returns the number written (at most max); *active receives the index currently in use.
+ */
+size_t wifi_manager_get_networks(char names[][33], size_t max, size_t *active);
+/** Switch to the network at index (see wifi_manager_get_networks) and reconnect now. */
+esp_err_t wifi_manager_select_network(size_t index);
 esp_err_t wifi_manager_wait_connected(uint32_t timeout_ms);
 esp_err_t wifi_manager_register_state_callback(wifi_manager_state_cb_t cb, void *user_ctx);
 void wifi_manager_get_status(wifi_manager_status_t *status);

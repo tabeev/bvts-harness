@@ -16,12 +16,13 @@ board. Confirmed on the device: TFT backlight (GPIO13) and the WS2812 LED
 | TFT backlight | 13 |
 | WS2812 | 48 |
 | "voice" button (middle, between volume keys; BOOT) | 0 |
-| Right volume+ button (internet radio toggle) | 40 |
-| Left volume- button (next radio station) | 39 |
+| Right volume+ button (internet radio toggle, long press: station picker) | 40 |
+| Left volume- button (volume cycle, long press: Wi-Fi picker) | 39 |
 | ML307R modem RX / TX (unused) | 11 / 12 |
 
-The radio button starts or stops the radio; the left button switches to the next
-station. Stations are listed in `DATA/radio/stations.txt` (else the bundled
+A click on the radio button starts or stops the radio; holding it opens the on-screen
+station picker. The left button cycles the output volume (20/40/60/80/100 %) and,
+held, opens the Wi-Fi picker. Stations are listed in `DATA/radio/stations.txt` (else the bundled
 `SYSTEM/radio/stations.txt`), one `name|url` per line (`#` comments allowed, up
 to 24; use Latin names for the on-screen label). Without that file the radio
 falls back to the single URL in `DATA/radio/station.url`.

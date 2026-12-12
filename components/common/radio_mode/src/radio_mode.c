@@ -21,7 +21,7 @@
 #define RADIO_STATION_FILE "radio/station.url"
 #define RADIO_STATIONS_FILE "radio/stations.txt"
 #define RADIO_STATIONS_MAX 24
-#define RADIO_NAME_MAX 32
+#define RADIO_NAME_MAX RADIO_MODE_NAME_MAX
 #define RADIO_DEFAULT_NAME "Radio"
 #define RADIO_LINE_MAX 640
 #define RADIO_URL_MAX 512
@@ -29,7 +29,12 @@
 #define RADIO_TASK_PRIORITY 4
 #define RADIO_MIXER_WRITE_MAX 4096
 
-typedef enum { RADIO_TOGGLE, RADIO_NEXT, RADIO_EXIT } radio_command_t;
+typedef enum { RADIO_TOGGLE, RADIO_SELECT, RADIO_EXIT } radio_command_type_t;
+
+typedef struct {
+    radio_command_type_t type;
+    size_t index;
+} radio_command_t;
 
 typedef struct {
     char name[RADIO_NAME_MAX];
@@ -38,10 +43,13 @@ typedef struct {
 
 struct radio_mode_t {
     button_handle_t button;
-    button_handle_t next_button;
+    SemaphoreHandle_t lock;     /* Guards stations/station_count and the current_* copies. */
     radio_station_t *stations;  /* RADIO_STATIONS_MAX entries, owned. */
     size_t station_count;
-    size_t station_index;
+    size_t station_index;       /* Station started by the next toggle. */
+    volatile size_t playing_index;
+    char current_name[RADIO_NAME_MAX];
+    char current_url[RADIO_URL_MAX];
     QueueHandle_t commands;
     SemaphoreHandle_t exited;
     TaskHandle_t task;
@@ -49,9 +57,9 @@ struct radio_mode_t {
     audio_playback_handle_t player;
     radio_mode_state_cb_t state_cb;
     void *state_cb_ctx;
-    bool (*next_click_cb)(void *user_ctx);
-    void (*next_long_cb)(void *user_ctx);
-    void *next_cb_ctx;
+    bool (*click_cb)(void *user_ctx);
+    void (*long_cb)(void *user_ctx);
+    void *cb_ctx;
 };
 
 static const char *TAG = "radio_mode";
@@ -136,7 +144,7 @@ static esp_err_t read_stations_from(claw_path_root_t root, const char *file_name
 }
 
 /* DATA overrides SYSTEM; stations.txt wins over the single-URL station.url. */
-static esp_err_t load_stations(radio_mode_handle_t radio)
+static esp_err_t load_stations_unlocked(radio_mode_handle_t radio)
 {
     static const claw_path_root_t roots[] = { CLAW_PATH_DATA, CLAW_PATH_SYSTEM };
     static const char *const files[] = { RADIO_STATIONS_FILE, RADIO_STATION_FILE };
@@ -175,12 +183,21 @@ static esp_err_t write_pcm(const void *data, size_t bytes, void *ctx)
     return ESP_OK;
 }
 
+static esp_err_t load_stations(radio_mode_handle_t radio)
+{
+    esp_err_t err;
+
+    xSemaphoreTake(radio->lock, portMAX_DELAY);
+    err = load_stations_unlocked(radio);
+    xSemaphoreGive(radio->lock);
+    return err;
+}
+
 static void radio_notify(radio_mode_handle_t radio, bool playing)
 {
     if (radio->state_cb) {
-        const char *name = radio->station_count > 0 ?
-                           radio->stations[radio->station_index].name : RADIO_DEFAULT_NAME;
-        radio->state_cb(playing, name, radio->state_cb_ctx);
+        radio->state_cb(playing, radio->current_name[0] ? radio->current_name : RADIO_DEFAULT_NAME,
+                        radio->state_cb_ctx);
     }
 }
 
@@ -196,6 +213,7 @@ static void stop_radio(radio_mode_handle_t radio)
         audio_mixer_close_track(radio->track);
         radio->track = NULL;
     }
+    radio->playing_index = RADIO_MODE_NO_STATION;
     if (was_active) {
         radio_notify(radio, false);
     }
@@ -203,7 +221,6 @@ static void stop_radio(radio_mode_handle_t radio)
 
 static esp_err_t start_radio(radio_mode_handle_t radio)
 {
-    const char *url;
     audio_mixer_handle_t mixer = NULL;
     uint32_t rate = 0;
     uint8_t channels = 0;
@@ -214,7 +231,13 @@ static esp_err_t start_radio(radio_mode_handle_t radio)
                  RADIO_STATIONS_FILE, RADIO_STATION_FILE, esp_err_to_name(err));
         return err;
     }
-    url = radio->stations[radio->station_index].url;
+    xSemaphoreTake(radio->lock, portMAX_DELAY);
+    if (radio->station_index >= radio->station_count) {
+        radio->station_index = 0;
+    }
+    strlcpy(radio->current_name, radio->stations[radio->station_index].name, sizeof(radio->current_name));
+    strlcpy(radio->current_url, radio->stations[radio->station_index].url, sizeof(radio->current_url));
+    xSemaphoreGive(radio->lock);
     err = audio_hub_get_mixer(&mixer);
     if (err == ESP_OK) {
         err = audio_mixer_open_track(mixer, AUDIO_MIXER_TRACK_APP,
@@ -234,14 +257,15 @@ static esp_err_t start_radio(radio_mode_handle_t radio)
         err = audio_playback_create(&config, &radio->player);
     }
     if (err == ESP_OK) {
-        err = audio_playback_play(radio->player, url, 0, false);
+        err = audio_playback_play(radio->player, radio->current_url, 0, false);
     }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Start radio failed: %s", esp_err_to_name(err));
         stop_radio(radio);
         return err;
     }
-    ESP_LOGI(TAG, "Playing %s (%s)", radio->stations[radio->station_index].name, url);
+    radio->playing_index = radio->station_index;
+    ESP_LOGI(TAG, "Playing %s (%s)", radio->current_name, radio->current_url);
     radio_notify(radio, true);
     return ESP_OK;
 }
@@ -249,39 +273,55 @@ static esp_err_t start_radio(radio_mode_handle_t radio)
 static void radio_button_cb(void *button, void *user_ctx)
 {
     radio_mode_handle_t radio = user_ctx;
-    const radio_command_t command = RADIO_TOGGLE;
+    const radio_command_t command = { .type = RADIO_TOGGLE };
     (void)button;
-    (void)xQueueSend(radio->commands, &command, 0);
-}
-
-static void radio_next_button_cb(void *button, void *user_ctx)
-{
-    radio_mode_handle_t radio = user_ctx;
-    const radio_command_t command = RADIO_NEXT;
-    (void)button;
-    if (radio->next_click_cb && radio->next_click_cb(radio->next_cb_ctx)) {
+    if (radio->click_cb && radio->click_cb(radio->cb_ctx)) {
         return;
     }
     (void)xQueueSend(radio->commands, &command, 0);
 }
 
-static void radio_next_long_cb(void *button, void *user_ctx)
+static void radio_long_cb(void *button, void *user_ctx)
 {
     radio_mode_handle_t radio = user_ctx;
     (void)button;
-    if (radio->next_long_cb) {
-        radio->next_long_cb(radio->next_cb_ctx);
+    if (radio->long_cb) {
+        radio->long_cb(radio->cb_ctx);
     }
 }
 
-static void radio_next_station(radio_mode_handle_t radio)
+size_t radio_mode_list_stations(radio_mode_handle_t radio,
+                                char names[][RADIO_MODE_NAME_MAX],
+                                size_t max,
+                                size_t *playing)
 {
-    stop_radio(radio);
-    (void)load_stations(radio);
-    if (radio->station_count > 0) {
-        radio->station_index = (radio->station_index + 1) % radio->station_count;
+    size_t count = 0;
+
+    if (!radio || !names) {
+        return 0;
     }
-    (void)start_radio(radio);
+    xSemaphoreTake(radio->lock, portMAX_DELAY);
+    if (load_stations_unlocked(radio) == ESP_OK) {
+        count = radio->station_count < max ? radio->station_count : max;
+        for (size_t i = 0; i < count; i++) {
+            strlcpy(names[i], radio->stations[i].name, RADIO_MODE_NAME_MAX);
+        }
+    }
+    xSemaphoreGive(radio->lock);
+    if (playing) {
+        *playing = radio->playing_index;
+    }
+    return count;
+}
+
+esp_err_t radio_mode_play_station(radio_mode_handle_t radio, size_t index)
+{
+    const radio_command_t command = { .type = RADIO_SELECT, .index = index };
+
+    if (!radio) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return xQueueSend(radio->commands, &command, 0) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
 static void radio_task(void *arg)
@@ -290,11 +330,13 @@ static void radio_task(void *arg)
     radio_command_t command;
     for (;;) {
         if (xQueueReceive(radio->commands, &command, pdMS_TO_TICKS(1000)) == pdTRUE) {
-            if (command == RADIO_EXIT) {
+            if (command.type == RADIO_EXIT) {
                 break;
             }
-            if (command == RADIO_NEXT) {
-                radio_next_station(radio);
+            if (command.type == RADIO_SELECT) {
+                stop_radio(radio);
+                radio->station_index = command.index;
+                (void)start_radio(radio);
             } else if (radio->player) {
                 stop_radio(radio);
                 ESP_LOGI(TAG, "Stopped");
@@ -333,15 +375,17 @@ esp_err_t radio_mode_create(const radio_mode_config_t *config,
     if (!radio) {
         return ESP_ERR_NO_MEM;
     }
-    radio->next_click_cb = config->next_click_cb;
-    radio->next_long_cb = config->next_long_cb;
-    radio->next_cb_ctx = config->next_cb_ctx;
+    radio->click_cb = config->click_cb;
+    radio->long_cb = config->long_cb;
+    radio->cb_ctx = config->cb_ctx;
+    radio->playing_index = RADIO_MODE_NO_STATION;
+    radio->lock = xSemaphoreCreateMutex();
     radio->state_cb = config->state_cb;
     radio->state_cb_ctx = config->state_cb_ctx;
     radio->stations = calloc(RADIO_STATIONS_MAX, sizeof(*radio->stations));
     radio->commands = xQueueCreate(4, sizeof(radio_command_t));
     radio->exited = xSemaphoreCreateBinary();
-    if (!radio->stations || !radio->commands || !radio->exited) {
+    if (!radio->lock || !radio->stations || !radio->commands || !radio->exited) {
         radio_mode_delete(radio);
         return ESP_ERR_NO_MEM;
     }
@@ -353,20 +397,9 @@ esp_err_t radio_mode_create(const radio_mode_config_t *config,
         err = iot_button_register_cb(radio->button, BUTTON_SINGLE_CLICK, NULL,
                                      radio_button_cb, radio);
     }
-    if (err == ESP_OK && config->next_button_gpio >= 0 && config->next_button_gpio <= 48) {
-        button_gpio_config_t next_gpio = {
-            .gpio_num = config->next_button_gpio,
-            .active_level = 0,
-        };
-        err = iot_button_new_gpio_device(&button_config, &next_gpio, &radio->next_button);
-        if (err == ESP_OK) {
-            err = iot_button_register_cb(radio->next_button, BUTTON_SINGLE_CLICK, NULL,
-                                         radio_next_button_cb, radio);
-        }
-        if (err == ESP_OK && radio->next_long_cb) {
-            err = iot_button_register_cb(radio->next_button, BUTTON_LONG_PRESS_START, NULL,
-                                         radio_next_long_cb, radio);
-        }
+    if (err == ESP_OK && radio->long_cb) {
+        err = iot_button_register_cb(radio->button, BUTTON_LONG_PRESS_START, NULL,
+                                     radio_long_cb, radio);
     }
     if (err != ESP_OK ||
         xTaskCreate(radio_task, "radio_mode", RADIO_TASK_STACK,
@@ -387,11 +420,8 @@ void radio_mode_delete(radio_mode_handle_t radio)
     if (radio->button) {
         iot_button_delete(radio->button);
     }
-    if (radio->next_button) {
-        iot_button_delete(radio->next_button);
-    }
     if (radio->task) {
-        const radio_command_t command = RADIO_EXIT;
+        const radio_command_t command = { .type = RADIO_EXIT };
         (void)xQueueSend(radio->commands, &command, portMAX_DELAY);
         (void)xSemaphoreTake(radio->exited, portMAX_DELAY);
     }
@@ -400,6 +430,9 @@ void radio_mode_delete(radio_mode_handle_t radio)
     }
     if (radio->commands) {
         vQueueDelete(radio->commands);
+    }
+    if (radio->lock) {
+        vSemaphoreDelete(radio->lock);
     }
     free(radio->stations);
     free(radio);

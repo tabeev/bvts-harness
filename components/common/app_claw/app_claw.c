@@ -7,6 +7,7 @@
 #include "audio_hub.h"
 #include "app_claw_cli.h"
 #include "app_claw_nav_button.h"
+#include "app_claw_side_button.h"
 #if CONFIG_APP_CLAW_VOICE_BUTTON_GPIO >= 0 && CONFIG_APP_CLAW_CAP_IM_LOCAL
 #include "voice_mode.h"
 #endif
@@ -728,52 +729,63 @@ static esp_err_t app_claw_ui_status_start(void)
 }
 #endif
 
-#if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE && CONFIG_APP_CLAW_RADIO_BUTTON_GPIO >= 0 && \
-    CONFIG_APP_CLAW_RADIO_NEXT_BUTTON_GPIO >= 0
-#define APP_CLAW_WIFI_PICKER 1
+#if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE && CONFIG_APP_CLAW_RADIO_BUTTON_GPIO >= 0
+#define APP_CLAW_RADIO_PICKER 1
 #endif
 
-#ifdef APP_CLAW_WIFI_PICKER
-/* While the Wi-Fi picker is open the side button drives it instead of changing the radio station. */
-static bool app_claw_side_click_cb(void *user_ctx)
+#ifdef APP_CLAW_RADIO_PICKER
+#define APP_CLAW_RADIO_PICKER_TITLE "Радио"
+
+/* While a picker is open the radio button moves its cursor instead of toggling the radio. */
+static bool app_claw_radio_click_cb(void *user_ctx)
 {
     (void)user_ctx;
-    if (!system_ui_wifi_picker_is_open()) {
+    if (!system_ui_picker_is_open()) {
         return false;
     }
     (void)system_ui_navigate(SYSTEM_UI_NAV_NEXT);
     return true;
 }
 
-/* Long press: open the picker, or confirm the highlighted network when it is already open. */
-static void app_claw_side_long_cb(void *user_ctx)
+/* Long press: open the station picker, or confirm the highlighted entry when one is already open. */
+static void app_claw_radio_long_cb(void *user_ctx)
 {
-    static char s_names[SYSTEM_UI_WIFI_MAX][33];
-    const char *list[SYSTEM_UI_WIFI_MAX];
-    size_t active = 0;
+    static char s_names[SYSTEM_UI_PICKER_MAX][RADIO_MODE_NAME_MAX];
+    const char *list[SYSTEM_UI_PICKER_MAX];
+    size_t playing = RADIO_MODE_NO_STATION;
     size_t count;
 
     (void)user_ctx;
-    if (system_ui_wifi_picker_is_open()) {
+    if (system_ui_picker_is_open()) {
         (void)system_ui_navigate(SYSTEM_UI_NAV_SELECT);
         return;
     }
-    count = wifi_manager_get_networks(s_names, SYSTEM_UI_WIFI_MAX, &active);
+    count = radio_mode_list_stations(s_radio_mode, s_names, SYSTEM_UI_PICKER_MAX, &playing);
     for (size_t i = 0; i < count; i++) {
         list[i] = s_names[i];
     }
     if (count > 0) {
-        (void)system_ui_show_wifi_picker(list, count, active);
+        (void)system_ui_show_picker(SYSTEM_UI_PICKER_RADIO, APP_CLAW_RADIO_PICKER_TITLE, list, count,
+                                    playing == RADIO_MODE_NO_STATION ? count : playing);
     }
 }
+#endif
 
-static void app_claw_wifi_select_cb(size_t index, void *user_ctx)
+#if CONFIG_APP_CLAW_SYSTEM_UI_ENABLE
+static void app_claw_picker_select_cb(system_ui_picker_kind_t kind, size_t index, void *user_ctx)
 {
     (void)user_ctx;
-    esp_err_t err = wifi_manager_select_network(index);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "Wi-Fi switch failed: %s", esp_err_to_name(err));
+    if (kind == SYSTEM_UI_PICKER_WIFI) {
+        esp_err_t err = wifi_manager_select_network(index);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Wi-Fi switch failed: %s", esp_err_to_name(err));
+        }
     }
+#ifdef APP_CLAW_RADIO_PICKER
+    else if (kind == SYSTEM_UI_PICKER_RADIO && s_radio_mode) {
+        (void)radio_mode_play_station(s_radio_mode, index);
+    }
+#endif
 }
 #endif
 
@@ -792,10 +804,9 @@ esp_err_t app_claw_ui_start(void)
     ESP_RETURN_ON_ERROR(cap_lua_register_job_event_cb(app_claw_lua_job_event_cb, NULL),
                         TAG, "register Lua job event callback failed");
 #endif
-#ifdef APP_CLAW_WIFI_PICKER
-    (void)system_ui_set_wifi_select_callback(app_claw_wifi_select_cb, NULL);
-#endif
+    (void)system_ui_set_picker_callback(app_claw_picker_select_cb, NULL);
     ESP_RETURN_ON_ERROR(app_claw_nav_button_start(), TAG, "start nav button failed");
+    ESP_RETURN_ON_ERROR(app_claw_side_button_start(), TAG, "start side button failed");
     return app_claw_ui_status_start();
 #else
     return ESP_OK;
@@ -1198,11 +1209,10 @@ esp_err_t app_claw_start(const app_claw_config_t *config, claw_hw_registry_handl
     if (!s_radio_mode) {
         const radio_mode_config_t radio_config = {
             .button_gpio = CONFIG_APP_CLAW_RADIO_BUTTON_GPIO,
-            .next_button_gpio = CONFIG_APP_CLAW_RADIO_NEXT_BUTTON_GPIO,
             .state_cb = app_claw_radio_state_cb,
-#ifdef APP_CLAW_WIFI_PICKER
-            .next_click_cb = app_claw_side_click_cb,
-            .next_long_cb = app_claw_side_long_cb,
+#ifdef APP_CLAW_RADIO_PICKER
+            .click_cb = app_claw_radio_click_cb,
+            .long_cb = app_claw_radio_long_cb,
 #endif
         };
         esp_err_t radio_err = radio_mode_create(&radio_config, &s_radio_mode);

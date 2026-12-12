@@ -40,7 +40,7 @@ set(app_claw_srcs
 )
 
 if(CONFIG_APP_CLAW_SYSTEM_UI_ENABLE)
-    list(APPEND app_claw_srcs "app_claw_nav_button.c")
+    list(APPEND app_claw_srcs "app_claw_nav_button.c" "app_claw_side_button.c")
 endif()
 
 if(CONFIG_APP_CLAW_ENABLE_CLI)

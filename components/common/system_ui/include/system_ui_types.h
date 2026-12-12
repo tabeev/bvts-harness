@@ -23,8 +23,9 @@ extern "C" {
 #define SYSTEM_UI_SERVICE_TEXT_LEN 24
 #define SYSTEM_UI_CAPTION_TEXT_LEN 160
 #define SYSTEM_UI_RADIO_NAME_LEN 24
-#define SYSTEM_UI_WIFI_MAX 5
-#define SYSTEM_UI_WIFI_NAME_LEN 33
+#define SYSTEM_UI_PICKER_MAX 25
+#define SYSTEM_UI_PICKER_NAME_LEN 32
+#define SYSTEM_UI_PICKER_TITLE_LEN 24
 
 typedef enum {
     SYSTEM_UI_NAV_NEXT = 0, /* focus next launcher app; wraps back to the home page */
@@ -48,8 +49,14 @@ typedef enum {
     SYSTEM_UI_CAPTION_AGENT,
 } system_ui_caption_who_t;
 
-/* Called when the user confirms a network in the Wi-Fi picker; index into the shown list. */
-typedef void (*system_ui_wifi_select_cb_t)(size_t index, void *user_ctx);
+/* What a full-screen picker chooses between; reported back with the confirmed index. */
+typedef enum {
+    SYSTEM_UI_PICKER_WIFI = 0,
+    SYSTEM_UI_PICKER_RADIO,
+} system_ui_picker_kind_t;
+
+/* Called when the user confirms an entry in the picker; index into the shown list. */
+typedef void (*system_ui_picker_select_cb_t)(system_ui_picker_kind_t kind, size_t index, void *user_ctx);
 
 typedef struct {
     uint32_t buffer_lines;

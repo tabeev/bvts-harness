@@ -99,6 +99,8 @@ static const char *system_ui_agent_default_text(system_ui_agent_state_t state)
         return "распознаю";
     case SYSTEM_UI_AGENT_SPEAKING:
         return "говорю";
+    case SYSTEM_UI_AGENT_ERROR:
+        return "ошибка";
     case SYSTEM_UI_AGENT_IDLE:
     default:
         return "на связи";
@@ -122,6 +124,8 @@ static uint32_t system_ui_agent_color(system_ui_agent_state_t state)
         return SYSTEM_UI_COLOR_WARN;
     case SYSTEM_UI_AGENT_SPEAKING:
         return SYSTEM_UI_COLOR_SUN;
+    case SYSTEM_UI_AGENT_ERROR:
+        return SYSTEM_UI_COLOR_ERR;
     case SYSTEM_UI_AGENT_IDLE:
     default:
         return SYSTEM_UI_COLOR_FAINT;

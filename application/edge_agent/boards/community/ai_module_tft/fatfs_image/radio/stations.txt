@@ -1,0 +1,15 @@
+# name|url  (direct streams; Latin names for the on-screen label). Max 24.
+TechnoBase.FM|http://listener1.mp3.tb-group.fm/tb.mp3
+Record Techno|https://radiorecord.hostingradio.ru/techno96.aacp
+Record Club|https://radiorecord.hostingradio.ru/club96.aacp
+Record Deep|https://radiorecord.hostingradio.ru/deep96.aacp
+Record Progressive|https://radiorecord.hostingradio.ru/progr96.aacp
+Record Rave|https://radiorecord.hostingradio.ru/rave96.aacp
+Record Darkside|https://radiorecord.hostingradio.ru/darkside96.aacp
+Record Ibiza|https://radiorecord.hostingradio.ru/ibiza96.aacp
+Record Chill House|https://radiorecord.hostingradio.ru/chillhouse96.aacp
+Trancemission|https://radiorecord.hostingradio.ru/tm96.aacp
+HouseTime.FM|http://listener1.mp3.tb-group.fm/ht.mp3
+HardBase.FM|http://listener1.mp3.tb-group.fm/hb.mp3
+Record Dubstep|https://radiorecord.hostingradio.ru/dub96.aacp
+Record Neurofunk|https://radiorecord.hostingradio.ru/neurofunk96.aacp

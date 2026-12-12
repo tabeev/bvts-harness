@@ -17,9 +17,14 @@ board. Confirmed on the device: TFT backlight (GPIO13) and the WS2812 LED
 | WS2812 | 48 |
 | "voice" button (middle, between volume keys; BOOT) | 0 |
 | Right volume+ button (internet radio toggle) | 40 |
-| Left volume- button | 39 |
+| Left volume- button (next radio station) | 39 |
 | ML307R modem RX / TX (unused) | 11 / 12 |
 
+The radio button starts or stops the radio; the left button switches to the next
+station. Stations are listed in `DATA/radio/stations.txt` (else the bundled
+`SYSTEM/radio/stations.txt`), one `name|url` per line (`#` comments allowed, up
+to 24; use Latin names for the on-screen label). Without that file the radio
+falls back to the single URL in `DATA/radio/station.url`.
 The radio button plays the URL in `DATA/radio/station.url`. When that file is
 absent, it uses the board's bundled `SYSTEM/radio/station.url`. The file contains
 one direct HTTP or HTTPS audio stream URL (not a playlist page). Voice replies

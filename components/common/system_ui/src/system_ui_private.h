@@ -177,6 +177,7 @@ typedef enum {
     SYSTEM_UI_WORK_EVENT_CAPTION,
     SYSTEM_UI_WORK_EVENT_RADIO,
     SYSTEM_UI_WORK_EVENT_VOLUME,
+    SYSTEM_UI_WORK_EVENT_WIFI_PICKER,
 } system_ui_work_event_type_t;
 
 typedef enum {
@@ -219,6 +220,11 @@ typedef struct {
             char station[SYSTEM_UI_RADIO_NAME_LEN];
         } radio;
         int volume_percent;
+        struct {
+            size_t count;
+            size_t active;
+            char names[SYSTEM_UI_WIFI_MAX][SYSTEM_UI_WIFI_NAME_LEN];
+        } wifi_picker;
     };
     char launcher_id[SYSTEM_UI_LAUNCHER_ID_LEN];
     char launcher_title[SYSTEM_UI_LAUNCHER_TITLE_LEN];
@@ -398,6 +404,8 @@ esp_err_t system_ui_post_service_status(const char *name, bool ok);
 esp_err_t system_ui_post_caption(system_ui_caption_who_t who, const char *text);
 esp_err_t system_ui_post_radio(bool playing, const char *station);
 esp_err_t system_ui_post_volume(int percent);
+#define SYSTEM_UI_WIFI_NOT_HANDLED (-2)
+#define SYSTEM_UI_WIFI_HANDLED (-1)
 
 /* home_widgets.c: building blocks shared by the home page */
 esp_err_t system_ui_chip_add_eq_locked(system_ui_chip_t *chip);
@@ -407,6 +415,14 @@ void system_ui_chip_wifi_icon_set_locked(system_ui_chip_t *chip, uint32_t color,
 void system_ui_caption_show_locked(system_ui_caption_who_t who, const char *text);
 void system_ui_volume_show_locked(int percent);
 void system_ui_widgets_home_deleted_locked(void);
+/* wifi_picker.c: full-screen Wi-Fi network chooser driven by the navigation buttons */
+void system_ui_wifi_picker_show_locked(const system_ui_work_event_t *event);
+/* Returns SYSTEM_UI_WIFI_NOT_HANDLED when closed, SYSTEM_UI_WIFI_HANDLED after a move or cancel,
+ * or the chosen network index. */
+int system_ui_wifi_picker_navigate_locked(system_ui_nav_t nav);
+void system_ui_wifi_picker_delete_locked(void);
+void system_ui_wifi_picker_call_select(size_t index);
+esp_err_t system_ui_post_wifi_picker(const char *const *names, size_t count, size_t active);
 void system_ui_widgets_delete_locked(void);
 /* home_screen.c: geometry the widgets align to */
 void system_ui_home_content_area(int32_t *y, int32_t *h);

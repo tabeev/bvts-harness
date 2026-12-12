@@ -59,6 +59,7 @@ idf_component_register(
         button
         voice_mode
         radio_mode
+        wifi_manager
 )
 
 # Use build-local Board Manager copies with hooks around its driver lifecycle.

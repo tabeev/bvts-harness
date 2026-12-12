@@ -1,201 +1,140 @@
 <div align="center">
 
-  <a href="https://esp-claw.com/en/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./docs/src/assets/logos/logo-f.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="./docs/src/assets/logos/logo.svg" />
-      <img alt="ESP-Claw logo" src="./docs/src/assets/logos/logo.svg" width="50%" />
-    </picture>
-  </a>
+# BVTS claw 🌴📻🦞
 
-  <h1>ESP-Claw 🦞 AI Agent Framework for IoT Devices</h1>
+### всем тем кто здесь
 
-  <h3>💬 Chat as Creation · 🚀 Millisecond Response · 🧩 Smart and Extensible · 😋 Grows with You</h3>
+**Карманный ИИ-агент в неоновом стиле Vice City, который слушает, говорит, крутит техно и сам находит себе Wi-Fi.**
+Живёт на ESP32-S3 за пару долларов. Облако не обязательно, пафос включён.
 
-  <p>
-    <a href="https://www.espressif.com">
-      <img src="https://img.shields.io/badge/runs_on-ESP32_Series-red?style=flat-square" alt="Runs on ESP32 Series" />
-    </a>
-    <a href="./LICENSE">
-      <img src="https://img.shields.io/github/license/espressif/esp-claw?style=flat-square" alt="License" />
-    </a>
-  </p>
-
-  <a href="https://esp-claw.com/en/">Home</a>
-  |
-  <a href="https://esp-claw.com/en/tutorial/">Docs</a>
-  |
-  <a href="https://esp-claw.com/en/flash/">Online Flashing</a>
-  |
-  <a href="https://esp-claw.com/en/reference-project/build-from-source/">Build from Source</a>
-  |
-  <a href="./README_CN.md">简体中文</a>
+<p>
+  <img src="https://img.shields.io/badge/runs_on-ESP32--S3-ff2d95?style=flat-square" alt="ESP32-S3" />
+  <img src="https://img.shields.io/badge/style-Vice_City_neon-00e5ff?style=flat-square" alt="Vice City neon" />
+  <img src="https://img.shields.io/badge/radio-techno_24%2F7-ff8c42?style=flat-square" alt="techno" />
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/espressif/esp-claw?style=flat-square" alt="License" /></a>
+</p>
 
 </div>
 
-**ESP-Claw** is Espressif's **Chat Coding** AI agent framework for IoT devices. It defines device behavior through conversation and completes the full loop of sensing, decision-making, and execution locally on Espressif chips. Inspired by the OpenClaw concept and reimplemented in C, ESP-Claw is lightweight, intelligent, and continuously evolving. With just an ESP32-series chip that costs only a few dollars, you can experience what makes ESP-Claw so nimble.
+**BVTS claw** — это наш форк [ESP-Claw](https://github.com/espressif/esp-claw) от Espressif: фреймворка, который сажает полноценного ИИ-агента прямо на чип. Мы взяли хороший двигатель, покрасили в розовый и голубой неон, добавили голос, радио и Wi-Fi, который не сдаётся, и выкатили на плату с круглой кнопкой BOOT.
+
+Всё, что внутри, уже написано и залито на плату. Что проверено вживую, а что пока нет, честно расписано в конце.
+
+## 🌆 Дизайн: Vice City на 240×240
+
+Экран ST7789, один маленький квадрат, а выглядит как закат над Оушен-драйв.
+
+- **Заголовок «BVTS»** крупным шрифтом Bungee и подпись «всем тем кто здесь». Часов нет: время ты и так знаешь.
+- **Закатные полосы**, розовый (`#ff2d95`) и голубой (`#00e5ff`) на тёмно-фиолетовом фоне.
+- **Таблетка состояния агента** по-русски, с цветом и анимацией: «на связи», «слушаю», «распознаю», «думаю», «работаю», «говорю», «ошибка». Для слушаю и говорю бегает эквалайзер.
+- **Статус-бар только из иконок:** полоски Wi-Fi, точка Telegram, чип радио с названием станции.
+- **Карточки диалога:** что ты сказал («ты») и что ответил агент («агент»). Висят 10 секунд и гаснут.
+- **Лаунчер приложений** со скруглёнными карточками и неоновой рамкой фокуса. Всё управляется одной кнопкой, тач не нужен.
+- Весь интерфейс на русском. Английских подписей нет, и мы этим гордимся.
+
+## 🎙️ Голос: зажал, сказал, отпустил
+
+Push-to-talk на кнопке **BOOT** (GPIO0). Никакого «Окей, гугл», микрофон слышит тебя только пока кнопка зажата.
+
+1. Зажми BOOT на ~0,35 секунды. Таблетка говорит «слушаю», бежит эквалайзер.
+2. Говори в микрофон **INMP441**, отпусти кнопку.
+3. Речь уходит в **Groq Whisper** (`whisper-large-v3`, запасной `whisper-large-v3-turbo`). Галлюцинации Whisper на тишине («Продолжение следует…») отсекаются фильтром, русский язык проверяется.
+4. Текст идёт к агенту по каналу `voice`, на экране карточка «ты».
+5. Ответ агента озвучивается через **Google TTS** в динамик **MAX98357**. На экране «говорю» и карточка «агент».
+6. Ошибки показываются красным по-русски: «нет ключа Groq», «не расслышал», «агент недоступен». Через 3 секунды плата возвращается в «на связи».
+
+Пока агент говорит, радио приглушается: у голоса приоритетная дорожка микшера.
+
+Нужен ключ Groq (поле `groq_api_key` в настройках). Бесплатного тарифа хватает.
+
+## 📻 Радио: техно, потому что мы так решили
+
+- **Правая кнопка (GPIO40):** включить или выключить радио.
+- **Левая кнопка (GPIO39):** следующая станция по кругу.
+- **Список станций** лежит в `radio/stations.txt`, строки вида `название|ссылка`, до 24 штук. Файл в DATA (на плате, без перепрошивки) приоритетнее встроенного.
+- **В комплекте 14 станций:** TechnoBase.FM, Record Techno, Club, Deep, Progressive, Rave, Darkside, Ibiza, Chill House, Trancemission, HouseTime.FM, HardBase.FM, Dubstep, Neurofunk. Ни одной «Радио Шансон».
+- **MP3 и AAC** играют, обе проверены на плате. Название станции показывается в чипе статус-бара.
+- Разное «Europa Plus» из первой версии мы убрали. По требованию трудящихся.
+
+Свою станцию добавляешь одной строкой: `Моё радио|https://…`. Нужна прямая ссылка на поток, а не страница плейлиста.
+
+## 📡 Wi-Fi: если сеть пропала, найдём другую
+
+Плата не остаётся без связи, если роутер ушёл на перекур.
+
+- **Основная сеть + до 4 запасных** (`DATA/wifi/networks.txt`, строки `ssid|пароль`). Не получилось подключиться: через 3 секунды плата берёт следующую по кругу. Оборвалась уже работавшая связь: пробует ту же, а не прыгает вслепую.
+- **Три способа добавить сеть:**
+  - консоль: `wifi --add --ssid Office --password secret123` и `wifi --remove --ssid Office` (`idf.py monitor`);
+  - веб-панель: блок «Known networks» на вкладке Basic (под паролем панели);
+  - файл `networks.txt` напрямую.
+- **Выбор сети на самой плате:** зажми левую кнопку (GPIO39) на ~1,5 секунды. На весь экран откроется «Сеть Wi-Fi» со списком: короткое нажатие двигает курсор, долгое подтверждает, строка «Отмена» закрывает. Без нажатий пикер гаснет через 20 секунд.
+- **Портал настройки:** если не получилось вообще ничего, плата поднимает свою точку `esp-claw-XXXXXX` и страницу настройки.
+
+⚠️ Плата умеет только **2,4 ГГц**. Хотспот iPhone по умолчанию вещает на 5 ГГц и плата его не увидит: включи «Максимальная совместимость» в настройках режима модема.
+
+⚠️ Полная перепрошивка (`idf.py flash`) стирает раздел DATA вместе со списком запасных сетей. `idf.py app-flash` обновляет только приложение и ничего не трогает.
+
+## 🧠 Агенты и возможности
+
+Под капотом ESP-Claw: агентный цикл на самом чипе, не прокси к облаку. Что включено в сборке:
+
+| Блок | Что умеет |
+|---|---|
+| **Ядро агента** | цикл «подумал → вызвал инструмент → ответил», память и история сессий, интеррапты |
+| **Каналы общения** | Telegram, QQ, Feishu, WeChat, локальный веб-чат, голос с кнопки |
+| **Lua** | агент пишет и запускает Lua-скрипты и приложения прямо на плате («чат как программирование») |
+| **События и расписание** | роутер событий по правилам, планировщик задач |
+| **Навыки (skills)** | устанавливаемые инструкции для агента, встроенные и пользовательские |
+| **MCP** | и клиент, и сервер: подключается к чужим инструментам и сам отдаёт свои |
+| **Интернет** | HTTP-запросы и веб-поиск |
+| **Файлы и система** | файловая система SYSTEM/DATA, управление сессиями и агентами, инспекция LLM, состояние устройства |
+| **Железо через Lua** | аудио, экран, LVGL, кнопки, светодиод, MQTT, изображения, HTTP-сервер |
+
+Модель и ключ задаются в веб-панели. Подойдёт любой OpenAI-совместимый или Anthropic-совместимый бэкенд.
+
+## 🛠️ Железо
+
+Плата **ai_module_tft** (ESP32-S3R8, 16 МБ флеш, 8 МБ PSRAM):
+
+| Что | Пин |
+|---|---|
+| Микрофон INMP441: WS / SCK / DIN | 4 / 5 / 6 |
+| Усилитель MAX98357: DOUT / BCLK / LRCK | 7 / 15 / 16 |
+| Экран ST7789: MOSI / CLK / DC / RST / CS | 10 / 9 / 8 / 18 / 14 |
+| Подсветка / WS2812 | 13 / 48 |
+| **BOOT**: навигация и голос | 0 |
+| **Правая кнопка**: радио вкл/выкл | 40 |
+| **Левая кнопка**: станция дальше, долго = выбор Wi-Fi | 39 |
+
+Кнопка BOOT одна на всё: клик — фокус на следующее приложение, зажал и говоришь — голос.
+
+## 🚀 Запуск
+
+```bash
+. $IDF_PATH/export.sh
+cd application/edge_agent
+idf.py bmgr -c ./boards -b ai_module_tft
+idf.py build
+idf.py -p /dev/cu.usbmodemXXXX flash monitor
+```
+
+Дальше в монитор можно писать команды (`wifi --status`, `wifi --add …`), а в браузере открыть адрес платы и задать ключи (LLM, Groq, Telegram).
+
+Подробности по плате: [`boards/community/ai_module_tft/README.md`](./application/edge_agent/boards/community/ai_module_tft/README.md).
+
+## ✅ Что проверено, а что нет
+
+Честно, потому что мы не маркетологи.
+
+- Проверено на плате: радио MP3 и AAC, переключение станций, список запасных Wi-Fi и ротация сетей в логе, консольные команды `wifi`, запуск голоса на кнопке (в логе `push-to-talk ready`).
+- Собирается и прошито, но целиком вживую не прогоняли: цепочку голоса «сказал → ответ» с карточками на экране, экран выбора Wi-Fi кнопкой и блок «Known networks» в браузере.
+
+## 🙏 Откуда это всё
+
+Двигатель и идея — **ESP-Claw** от [Espressif Systems](https://www.espressif.com), лицензия Apache-2.0 (см. [LICENSE](./LICENSE)). Документация фреймворка: [esp-claw.com](https://esp-claw.com/en/). Оригинальный README лежит в [`README_CN.md`](./README_CN.md) (китайская версия). Всё остальное — неон, голос, радио, Wi-Fi, Vice City — сделано здесь.
 
 <div align="center">
-  <img alt="From traditional IoT to Edge Agent" src="./docs/static/from-traditional-iot-to-edge-agent.webp" width="90%" />
+
+🌴 *BVTS claw — всем тем кто здесь.* 🌴
+
 </div>
-
-## 🌟 Key Features
-
-Traditional IoT usually stops at connectivity: devices can connect to the network, but they cannot think; they can execute commands, but they cannot make decisions. ESP-Claw brings the Agent Runtime down onto Espressif chips, turning them from passive executors into active decision-making centers.
-
-<table align="center">
-  <tr>
-    <th><div align="center"> 💬 Chat as Creation </div></th>
-    <th><div align="center"> ⚙️ Event Driven </div></th>
-  </tr>
-  <tr>
-    <th>
-      <div align="center">
-        IM chat + dynamic Lua loading
-        <br />
-        Ordinary users can define device behavior without programming
-      </div>
-    </th>
-    <th>
-      <div align="center">
-        Any event can trigger the Agent Loop and more
-        <br />
-        Response can be as fast as milliseconds
-      </div>
-    </th>
-  </tr>
-  <tr>
-    <th width="45%">
-      <video src="https://github.com/user-attachments/assets/717a4dae-fbd3-4364-afca-2d45432f156e" />
-    </th>
-    <th width="45%">
-      <video src="https://github.com/user-attachments/assets/5a274a4a-e1dc-4c13-81aa-fb1c22d470bf" />
-    </th>
-  </tr>
-
-  <tr>
-    <td colspan="2"><!-- spacer row --></td>
-  </tr>
-
-  <tr>
-    <th><div align="center"> 🧬 Structured Memory </div></th>
-    <th><div align="center"> 📤 MCP Communication </div></th>
-  </tr>
-  <tr>
-    <th>
-      <div align="center">
-        Organize memories in a structured way
-        <br />
-        Privacy stays off the cloud
-      </div>
-    </th>
-    <th>
-      <div align="center">
-        Supports standard MCP devices
-        <br />
-        Works as both Server and Client
-      </div>
-    </th>
-  </tr>
-  <tr>
-    <th width="45%">
-      <video src="https://github.com/user-attachments/assets/2c8bcaa4-3606-49d3-9b70-86ad3234d48f" />
-    </th>
-    <th width="45%">
-      <video src="https://github.com/user-attachments/assets/b1f71cee-e428-4b92-ad7e-d7816839f866" />
-    </th>
-  </tr>
-
-  <tr>
-    <td colspan="2"><!-- spacer row --></td>
-  </tr>
-
-  <tr>
-    <th><div align="center"> 🧰 Ready Out of the Box </div></th>
-    <th><div align="center"> 🧩 Component Extensibility </div></th>
-  </tr>
-  <tr>
-    <th>
-      <div align="center">
-        Quick setup with Board Manager
-        <br />
-        Supports one-click flashing
-      </div>
-    </th>
-    <th>
-      <div align="center">
-        Every module can be trimmed as needed
-        <br />
-        You can also add your own component integrations
-      </div>
-    </th>
-  </tr>
-</table>
-
-## 📦 Quick Start
-
-<div align="center">
-  <img src="docs/src/assets/images/claw-breadboard-photo.jpg" width="80%" alt="ESP-Claw on ESP32-S3 Breadboard" />
-</div>
-
-ESP-Claw now supports a wide range of development boards based on ESP32-S3, ESP32-P4, ESP32-C5, and ESP32-S31, including breadboards, M5Stack CoreS3, and many others. Supported boards in [`./application/edge_agent/boards/`](./application/edge_agent/boards/) can be flashed online directly: configuration and flashing are done entirely in the browser, with no need to compile firmware locally or install a development environment first.
-
-<div align="center">
-  <a href="https://esp-claw.com/en/flash/">
-    <img src="./docs/static/flash-via-browser-button.svg" width="200" />
-  </a>
-</div>
-
-You can also build ESP-Claw locally. Please refer to the [local build documentation](https://esp-claw.com/en/tutorial/) for board adaptation, building, and flashing. Boards not listed above, as well as chips like the ESP32-P4, can also be supported through local builds and flashing.
-
-You can find practical examples in our [documentation](https://esp-claw.com/en/tutorial/).
-
-### Supported Platforms
-
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/static/claw-providers-white.webp" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/static/claw-providers-black.webp" />
-    <img alt="Supported Platforms" src="./docs/static/claw-providers-black.webp" width="90%" />
-  </picture>
-</div>
-
-**LLM**: ESP-Claw now supports both OpenAI-style APIs and Anthropic-style APIs. It natively supports GPT models from OpenAI, Qwen models from Alibaba Cloud Bailian, Claude models from Anthropic, DeepSeek models from DeepSeek API, and also supports custom endpoints.
-
-> [!TIP]
->
-> ESP-Claw's self-programming capability depends on models with strong tool use and instruction-following ability. We recommend `gpt-5.4`, `qwen3.6-plus`, `claude4.6-sonnet`, `deepseek-v4-pro` or models with comparable capability.
-
-**IM**: ESP-Claw supports Telegram, QQ, Feishu, and WeChat, and can be extended further.
-
-## Development Plan
-
-ESP-Claw is still under active development. Feel free to open an issue to report problems or request features. You can also share your ideas through our [online survey (in Chinese)](https://fcn5wbhnyubf.feishu.cn/share/base/form/shrcndYcjbGFY1ymttTSyYoGIPh).
-
-[Click here to view our TODO List (in Chinese)](https://fcn5wbhnyubf.feishu.cn/wiki/SRlgwWUYei4WmykU8uMcUtzTnFf?table=tblWSgzWcyW7jv7B&view=vewaP9B0KX) and vote for the features or issues you care about. That helps us prioritize them sooner.
-
-## Security
-
-ESP-Claw is not currently included in the Espressif Bug Bounty Program. Responsible vulnerability reports remain highly valued, but no monetary reward is promised or guaranteed under this policy.
-
-## 📷 Follow Us
-
-If this project helps you, please consider giving it a star. ⭐⭐⭐⭐⭐
-
-### Star History
-
-<div align="center">
-  <a href="https://www.star-history.com/?repos=espressif%2Fesp-claw&type=date&legend=top-left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=espressif/esp-claw&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=espressif/esp-claw&type=date&legend=top-left" />
-    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=espressif/esp-claw&type=date&legend=top-left" />
-  </picture>
-  </a>
-</div>
-
-## Acknowledgements
-
-Inspired by [OpenClaw](https://github.com/openclaw/openclaw).
-
-The implementation of Agent Loop, IM communication, and related capabilities on ESP32 also draws on [MimiClaw](https://github.com/memovai/mimiclaw).
